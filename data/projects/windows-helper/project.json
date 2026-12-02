@@ -1,5 +1,6 @@
 {
   "id": "windows-helper",
   "name": "Windows Helper AI Overlay",
-  "description": "Desktop AI assistant with a global Windows overlay, streaming chat, voice transcription, cross-chat memory, file analysis, and advanced conversation search"
+  "description": "Desktop AI assistant with a global Windows overlay, streaming chat, voice transcription, cross-chat memory, file analysis, and advanced conversation search",
+  "emblem": "orb"
 }

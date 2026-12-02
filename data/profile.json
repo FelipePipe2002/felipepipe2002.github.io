@@ -1,0 +1,113 @@
+{
+  "name": "Felipe Manuel Bertoldi",
+  "role": "Software Developer",
+  "tagline": "Systems Engineering Student",
+  "headline": "Building backend and full-stack software with Java, Spring Boot, Angular, and PostgreSQL.",
+  "location": "Tandil, Buenos Aires, Argentina",
+  "summary": "Systems engineering student with a strong foundation in software development and computational concepts. Experienced in teaching programming fundamentals as an assistant professor, with a focus on problem-solving, technical requirements, and collaborative engineering work.",
+  "currentFocus": "Applying engineering principles to deliver efficient, scalable software solutions while continuing to grow as a developer.",
+  "interests": [
+    "Backend systems",
+    "Full-stack applications",
+    "Algorithms and data structures",
+    "Game development with Unity"
+  ],
+  "contact": {
+    "email": "felipemanu2015@gmail.com",
+    "linkedin": "https://www.linkedin.com/in/felipe-manuel-bertoldi",
+    "github": "https://github.com/FelipePipe2002"
+  },
+  "skills": [
+    {
+      "category": "Programming",
+      "items": [
+        "C++",
+        "Java",
+        "Python",
+        "C#",
+        "TypeScript"
+      ]
+    },
+    {
+      "category": "Frameworks",
+      "items": [
+        "Spring Boot",
+        "Angular",
+        "React Native"
+      ]
+    },
+    {
+      "category": "Game Development",
+      "items": [
+        "Learning Unity with C#",
+        "Blender"
+      ]
+    },
+    {
+      "category": "Databases",
+      "items": [
+        "PostgreSQL"
+      ]
+    }
+  ],
+  "languages": [
+    {
+      "name": "Spanish",
+      "level": "Native"
+    },
+    {
+      "name": "English",
+      "level": "B2"
+    }
+  ],
+  "notes": [
+    {
+      "title": "Main focus",
+      "items": [
+        "I am mainly interested in backend development, databases, algorithms, and performance.",
+        "I enjoy working close to the logic of a system: data flow, rules, efficiency, and maintainable architecture."
+      ]
+    },
+    {
+      "title": "Technologies I want to grow with",
+      "items": [
+        "I am currently programming in C++ and learning more about Spring Boot.",
+        "Java and Spring Boot are the stack I am most interested in for backend work, together with database design and PostgreSQL."
+      ]
+    },
+    {
+      "title": "How I work",
+      "items": [
+        "I do not have a problem getting into something new, even if it belongs to another area.",
+        "With a short introduction and a clear objective, I am willing to jump in, learn what is needed, and get it done.",
+        "If the task is clear, I will get it done; the variable is how much I need to learn along the way."
+      ]
+    },
+    {
+      "title": "Work preference",
+      "items": [
+        "I am interested in full-time backend or software development roles.",
+        "Remote work is ideal, but I am also open to going to an office when needed."
+      ]
+    }
+  ],
+  "experience": [
+    {
+      "title": "Assistant Professor of Programming 3",
+      "organization": "Universidad Nacional del Centro de la Provincia de Buenos Aires",
+      "period": "May 2024 - July 2024"
+    }
+  ],
+  "education": [
+    {
+      "title": "Systems Engineering",
+      "organization": "Universidad Nacional del Centro de la Provincia de Buenos Aires",
+      "period": "In progress"
+    },
+    {
+      "title": "High School Diploma in Economics and Management",
+      "organization": "Colegio San Jose, Tandil",
+      "period": "Graduated: 2019"
+    }
+  ]
+}
