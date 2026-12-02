@@ -1,0 +1,1799 @@
+/* The book. Sizes come from JS as --page-w / --page-h (one page) and --board (cover overhang). */
+
+.book-view {
+    position: relative;
+    z-index: 1;
+}
+
+.book-stage {
+    --leather: #1b2a4e;
+    --leather-light: #2b3f70;
+    --leather-dark: #0e1730;
+    --gold: #c9a24a;
+    --gold-bright: #e6c876;
+    --gold-dim: #8a6d2c;
+    --parchment: #f1e5c6;
+    --parchment-deep: #e3d1a4;
+    --ink: #2a1c0f;
+    --ink-soft: #4a3620;
+    --muted: #6e5a3a;
+    --line: #c3aa76;
+    --wine: #7a1e1e;
+    --wine-dark: #551313;
+    --fs: clamp(14px, calc(var(--page-w) * 0.034), 18px);
+    --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5  0 0 0 0 0.4  0 0 0 0 0.3  0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    opacity: 0;
+    transition: opacity 0.8s ease;
+    /* One-finger drags turn pages; pinch-zoom still works. */
+    touch-action: pinch-zoom;
+}
+
+.page-body--scroll { touch-action: pan-y pinch-zoom; }
+
+body.is-ready .book-stage { opacity: 1; }
+
+.book-stage :focus-visible {
+    outline: 2px solid var(--gold-bright);
+    outline-offset: 2px;
+}
+
+.book {
+    position: relative;
+    width: calc(var(--page-w) * 2);
+    height: var(--page-h);
+    /* Children stay flat (painted in z-index order) but are projected with this perspective. */
+    perspective: 3800px;
+}
+
+.is-single .book { width: var(--page-w); }
+
+/* ---------- Leaves and faces ---------- */
+
+.leaf {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: var(--page-w);
+    height: var(--page-h);
+    transform-origin: left center;
+    transform-style: preserve-3d;
+    will-change: transform;
+}
+
+.is-single .leaf { left: 0; }
+
+.leaf--board {
+    top: calc(var(--board) * -1);
+    width: calc(var(--page-w) + var(--board));
+    height: calc(var(--page-h) + var(--board) * 2);
+}
+
+.face {
+    position: absolute;
+    inset: 0;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+}
+
+.face--back { transform: rotateY(180deg); }
+
+/* A page darkens as it lifts towards the reader. */
+.face::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    opacity: 0;
+    pointer-events: none;
+    background: linear-gradient(to left, rgba(20, 12, 4, 0.05), rgba(20, 12, 4, 0.5));
+}
+
+.face--back::after { background: linear-gradient(to right, rgba(20, 12, 4, 0.05), rgba(20, 12, 4, 0.5)); }
+
+@supports (opacity: calc(sin(90deg))) {
+    .is-spread .face::after { opacity: calc(sin(var(--turn, 0) * 180deg) * 0.7); }
+}
+
+/* ---------- Covers ---------- */
+
+.cover {
+    position: absolute;
+    inset: 0;
+    overflow: visible;
+    border-radius: 3px 12px 12px 3px;
+    background:
+        radial-gradient(ellipse 30% 18% at 72% 78%, rgba(255, 255, 255, 0.05), transparent 70%),
+        radial-gradient(ellipse 22% 12% at 28% 30%, rgba(0, 0, 0, 0.18), transparent 70%),
+        radial-gradient(ellipse 18% 9% at 64% 18%, rgba(255, 255, 255, 0.04), transparent 70%),
+        radial-gradient(ellipse at 40% 30%, rgba(255, 255, 255, 0.08), transparent 55%),
+        radial-gradient(ellipse at 50% 50%, transparent 50%, rgba(0, 0, 0, 0.5) 100%),
+        linear-gradient(160deg, var(--leather-light), var(--leather) 45%, var(--leather-dark));
+    box-shadow:
+        inset 12px 0 16px -10px rgba(0, 0, 0, 0.7),
+        inset 0 0 0 1px rgba(0, 0, 0, 0.4),
+        0 30px 34px -18px rgba(0, 0, 0, 0.75);
+    color: var(--gold-bright);
+}
+
+.face--back .cover { border-radius: 12px 3px 3px 12px; }
+
+.cover-grain {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--grain);
+    opacity: 0.55;
+    mix-blend-mode: overlay;
+    pointer-events: none;
+}
+
+/* Gold tooled frames, partly rubbed away. */
+.cover-tooling {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    -webkit-mask-image: var(--wear);
+    mask-image: var(--wear);
+    --wear: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='w'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 -6 4.7'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23w)'/%3E%3C/svg%3E");
+}
+
+.cover-tooling::before,
+.cover-tooling::after {
+    content: '';
+    position: absolute;
+    border: 2px solid var(--gold);
+    border-radius: 2px;
+}
+
+.cover-tooling::before { inset: 4.5% 6% 4.5% 7%; }
+.cover-tooling::after { inset: 6.2% 7.7% 6.2% 8.7%; border-width: 1px; opacity: 0.8; }
+
+.face--back .cover-tooling::before { inset: 4.5% 7% 4.5% 6%; }
+.face--back .cover-tooling::after { inset: 6.2% 8.7% 6.2% 7.7%; }
+
+.flourish {
+    position: absolute;
+    width: 15%;
+    color: var(--gold);
+}
+
+.flourish--tl { top: 7.5%; left: 10%; }
+.flourish--tr { top: 7.5%; right: 9%; transform: scaleX(-1); }
+.flourish--bl { bottom: 7.5%; left: 10%; transform: scaleY(-1); }
+.flourish--br { bottom: 7.5%; right: 9%; transform: scale(-1, -1); }
+
+.brass {
+    position: absolute;
+    right: -1px;
+    width: 12%;
+    aspect-ratio: 1;
+    background: linear-gradient(135deg, #f0d48c, #b78d3f 40%, #7d5a20 75%, #c9a24a);
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+    filter: drop-shadow(-1px 1px 1px rgba(0, 0, 0, 0.5));
+}
+
+.brass--top { top: -1px; clip-path: polygon(0 0, 100% 0, 100% 100%); border-top-right-radius: 12px; }
+.brass--bottom { bottom: -1px; clip-path: polygon(100% 0, 100% 100%, 0 100%); border-bottom-right-radius: 12px; }
+
+.cover-content {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    padding: 16% 14% 14%;
+    text-align: center;
+}
+
+.crest { filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.55)); transition: filter 0.4s ease; }
+.cover-crest:hover { filter: drop-shadow(0 0 12px rgba(230, 200, 118, 0.7)) drop-shadow(0 2px 2px rgba(0, 0, 0, 0.55)); }
+.cover-crest { width: 36%; margin-bottom: 6%; }
+
+.cover-name {
+    color: var(--gold-bright);
+    font-family: 'Photograph Signature', 'Cinzel Decorative', cursive;
+    font-size: calc(var(--page-w) * 0.115);
+    font-weight: 400;
+    line-height: 1.2;
+    /* Debossed gold leaf */
+    text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.65), 0 1px 0 rgba(255, 236, 180, 0.25), 0 0 16px rgba(230, 200, 118, 0.2);
+}
+
+.ink-word { white-space: nowrap; }
+
+.ink-letter {
+    display: inline-block;
+    /* Inks in, then a glint of foil travels across the letters every few seconds. */
+    animation: ink-in 0.5s cubic-bezier(0.3, 0.6, 0.3, 1) both, foil 7s ease-in-out infinite;
+    animation-delay: calc(var(--i) * 45ms + 600ms), calc(var(--i) * 55ms + 3.5s);
+}
+
+@keyframes foil {
+    0%, 7%, 100% { filter: none; }
+    3.5% { filter: brightness(1.75) drop-shadow(0 0 6px rgba(255, 236, 170, 0.9)); }
+}
+
+@keyframes ink-in {
+    0% { opacity: 0; transform: translateY(8px) scale(0.9); filter: blur(3px); }
+    60% { filter: blur(0.5px); }
+    100% { opacity: 1; transform: none; filter: none; }
+}
+
+.cover-rule {
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+    width: 62%;
+    margin: 5% 0 4%;
+    color: var(--gold);
+    font-size: calc(var(--page-w) * 0.026);
+}
+
+.cover-rule::before,
+.cover-rule::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--gold));
+}
+
+.cover-rule::after { background: linear-gradient(90deg, var(--gold), transparent); }
+
+.cover-role {
+    color: var(--gold-bright);
+    font-family: 'Cinzel', serif;
+    font-size: calc(var(--page-w) * 0.036);
+    font-weight: 600;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.6);
+}
+
+.back-crest { width: 30%; opacity: 0.85; }
+
+.back-finis {
+    margin-top: 6%;
+    color: var(--gold);
+    font-family: 'Cinzel', serif;
+    font-size: calc(var(--page-w) * 0.03);
+    letter-spacing: 0.4em;
+    text-transform: uppercase;
+}
+
+/* ---------- Clasp: the only hint on the closed book ---------- */
+
+.clasp {
+    position: absolute;
+    top: 50%;
+    right: calc(var(--page-w) * -0.035);
+    z-index: 3;
+    width: 21%;
+    height: 8.5%;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    /* The strap slides off as the cover opens. */
+    transform: translateY(-50%) translateX(calc(var(--open, 0) * 60px)) rotate(calc(var(--open, 0) * 18deg));
+    opacity: calc(1 - var(--open, 0) * 4);
+}
+
+.clasp-strap {
+    position: absolute;
+    inset: 0;
+    border-radius: 8px 3px 3px 8px;
+    background:
+        var(--grain),
+        linear-gradient(180deg, #5a3a1f, #3d2612 60%, #2c1b0c);
+    box-shadow: 0 3px 6px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 220, 160, 0.15);
+}
+
+.clasp-strap::before {
+    content: '';
+    position: absolute;
+    inset: 4px 4px 4px 6px;
+    border: 1px dashed rgba(230, 200, 118, 0.35);
+    border-radius: 6px 2px 2px 6px;
+}
+
+.clasp-buckle {
+    position: absolute;
+    top: 50%;
+    left: 18%;
+    width: calc(var(--page-w) * 0.075);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff3cc, #e0b75c 32%, #9a7029 70%, #5e4215);
+    box-shadow: 0 2px 3px rgba(0, 0, 0, 0.55), inset 0 0 0 2px rgba(90, 60, 20, 0.6);
+    transform: translate(-50%, -50%);
+    animation: clasp-glow 3.2s ease-in-out 2s infinite;
+}
+
+.clasp-buckle::after {
+    content: '';
+    position: absolute;
+    inset: 32%;
+    border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, #3b5aa0, #16244a);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+
+@keyframes clasp-glow {
+    0%, 100% { box-shadow: 0 2px 3px rgba(0, 0, 0, 0.55), inset 0 0 0 2px rgba(90, 60, 20, 0.6), 0 0 0 0 rgba(255, 214, 120, 0); }
+    50% { box-shadow: 0 2px 3px rgba(0, 0, 0, 0.55), inset 0 0 0 2px rgba(90, 60, 20, 0.6), 0 0 22px 8px rgba(255, 214, 120, 0.55); }
+}
+
+.clasp:hover .clasp-buckle { filter: brightness(1.12); }
+
+/* ---------- Endpapers: celestial paper glued inside the boards ---------- */
+
+.endpaper {
+    position: absolute;
+    inset: 0;
+    border-radius: 12px 3px 3px 12px;
+    background: linear-gradient(160deg, var(--leather-light), var(--leather-dark));
+    box-shadow: 0 30px 34px -18px rgba(0, 0, 0, 0.75);
+}
+
+.face--front .endpaper { border-radius: 3px 12px 12px 3px; }
+
+.endpaper::before {
+    content: '';
+    position: absolute;
+    inset: var(--board) 0 var(--board) var(--board);
+    background:
+        radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.35) 100%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72'%3E%3Cpath d='M36 27l2.2 6.4h6.7l-5.4 4 2.1 6.4-5.6-4-5.6 4 2.1-6.4-5.4-4h6.7z' fill='%23c9a24a' opacity='.38'/%3E%3Ccircle cx='9' cy='12' r='1.1' fill='%23e6c876' opacity='.55'/%3E%3Ccircle cx='60' cy='56' r='1.3' fill='%23e6c876' opacity='.45'/%3E%3Ccircle cx='58' cy='9' r='.8' fill='%23e6c876' opacity='.5'/%3E%3Ccircle cx='14' cy='62' r='.7' fill='%23e6c876' opacity='.5'/%3E%3C/svg%3E"),
+        #16234a;
+}
+
+.face--front .endpaper::before { inset: var(--board) var(--board) var(--board) 0; }
+
+/* ---------- Pages ---------- */
+
+.page {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background:
+        radial-gradient(ellipse 14% 10% at 82% 88%, rgba(150, 105, 45, 0.12), transparent 70%),
+        radial-gradient(ellipse 10% 8% at 18% 14%, rgba(150, 105, 45, 0.1), transparent 70%),
+        radial-gradient(ellipse at 50% 45%, transparent 60%, rgba(120, 85, 35, 0.22) 100%),
+        var(--grain),
+        linear-gradient(var(--parchment), var(--parchment-deep));
+    background-blend-mode: normal, normal, normal, soft-light, normal;
+    color: var(--ink);
+    font-size: var(--fs);
+    line-height: 1.55;
+}
+
+.page--right,
+.page--single {
+    border-radius: 0 4px 4px 0;
+    box-shadow: 1px 0 0 #dccb9e, 2px 1px 0 #c8b585, 3px 1px 0 #dccb9e, 4px 2px 0 #bba776, 0 24px 26px -16px rgba(0, 0, 0, 0.6);
+}
+
+.page--left {
+    border-radius: 4px 0 0 4px;
+    box-shadow: -1px 0 0 #dccb9e, -2px 1px 0 #c8b585, -3px 1px 0 #dccb9e, -4px 2px 0 #bba776, 0 24px 26px -16px rgba(0, 0, 0, 0.6);
+}
+
+.page--single { border-radius: 4px; }
+
+/* Shadow of the spine fold */
+.page--right::before,
+.page--left::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 2;
+    width: 14%;
+    pointer-events: none;
+}
+
+.page--right::before { left: 0; background: linear-gradient(to right, rgba(50, 30, 8, 0.5), rgba(60, 38, 12, 0.18) 22%, rgba(60, 38, 12, 0.06) 55%, transparent); }
+.page--left::before { right: 0; background: linear-gradient(to left, rgba(50, 30, 8, 0.5), rgba(60, 38, 12, 0.18) 22%, rgba(60, 38, 12, 0.06) 55%, transparent); }
+
+.page-inner {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    padding: calc(var(--page-w) * 0.06) calc(var(--page-w) * 0.09) calc(var(--page-w) * 0.045);
+}
+
+.page--right .page-inner { padding-left: calc(var(--page-w) * 0.11); }
+.page--left .page-inner { padding-right: calc(var(--page-w) * 0.11); }
+
+.page-running,
+.page-folio {
+    flex: none;
+    color: var(--muted);
+    font-family: 'Cinzel', serif;
+    font-size: 0.68em;
+    letter-spacing: 0.16em;
+    text-align: center;
+    text-transform: uppercase;
+}
+
+.page-running {
+    min-height: 2.2em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.page-folio { min-height: 2.4em; padding-top: 0.8em; font-size: 0.75em; }
+
+.page-body {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.page-body--scroll {
+    overflow-y: auto;
+    padding-right: 0.4em;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+}
+
+.page--measure {
+    inset: auto;
+    top: 0;
+    left: -10000px;
+    width: var(--page-w);
+    height: var(--page-h);
+    visibility: hidden;
+}
+
+.block + .block { margin-top: 0.9em; }
+
+/* Page corners curl when hovered and turn the page when clicked (mouse only). */
+.page-corner {
+    position: absolute;
+    bottom: 0;
+    z-index: 6;
+    width: 0;
+    height: 0;
+    padding: 0;
+    border: 0;
+    cursor: pointer;
+    transition: width 0.25s ease, height 0.25s ease;
+}
+
+.page-corner--next {
+    right: 0;
+    border-top-left-radius: 40% 10%;
+    background: linear-gradient(to top left, #b9a374 0 46%, rgba(40, 25, 8, 0.35) 49%, #f8efd6 51%, #e2d1a5 100%);
+    box-shadow: -3px -3px 6px rgba(40, 25, 8, 0.25);
+}
+
+.page-corner--prev {
+    left: 0;
+    border-top-right-radius: 40% 10%;
+    background: linear-gradient(to top right, #b9a374 0 46%, rgba(40, 25, 8, 0.35) 49%, #f8efd6 51%, #e2d1a5 100%);
+    box-shadow: 3px -3px 6px rgba(40, 25, 8, 0.25);
+}
+
+.page:hover .page-corner { width: 22px; height: 22px; }
+.page .page-corner:hover { width: 48px; height: 48px; }
+
+@media (hover: none) {
+    .page-corner { display: none; }
+}
+
+/* ---------- Page content ---------- */
+
+.headpiece {
+    width: 44%;
+    margin: 0 auto 0.6em;
+    color: var(--gold-dim);
+}
+
+.chapter-header {
+    margin-bottom: 1.2em;
+    text-align: center;
+}
+
+.chapter-numeral {
+    color: var(--wine);
+    font-family: 'Cinzel', serif;
+    font-size: 0.7em;
+    font-weight: 700;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+}
+
+.chapter-header h2,
+.contents h2 {
+    color: var(--leather-dark);
+    font-family: 'Cinzel Decorative', 'Cinzel', serif;
+    font-size: 1.75em;
+    font-weight: 700;
+    line-height: 1.15;
+}
+
+.page h3 {
+    margin-bottom: 0.35em;
+    color: var(--leather-dark);
+    font-family: 'Cinzel', serif;
+    font-size: 0.98em;
+    font-weight: 700;
+}
+
+.page p + p { margin-top: 0.5em; }
+.page a { color: var(--wine); }
+
+.lead {
+    color: var(--ink-soft);
+    font-size: 1.08em;
+    font-style: italic;
+}
+
+.bullets { padding-left: 1.3em; list-style: none; }
+.bullets li { position: relative; margin: 0.25em 0; }
+
+.bullets li::before {
+    content: '\2767';
+    position: absolute;
+    left: -1.3em;
+    color: var(--gold-dim);
+}
+
+/* Title page */
+
+.page--title .page-body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.title-page { text-align: center; }
+
+.title-eyebrow,
+.title-place {
+    color: var(--muted);
+    font-family: 'Cinzel', serif;
+    font-size: 0.72em;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+}
+
+.title-name {
+    margin: 0.4em 0 0.3em;
+    color: var(--leather-dark);
+    font-family: 'Cinzel Decorative', 'Cinzel', serif;
+    font-size: 1.9em;
+    line-height: 1.15;
+}
+
+.title-role {
+    color: var(--wine);
+    font-family: 'Cinzel', serif;
+    font-size: 0.95em;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+.title-tagline { font-style: italic; color: var(--ink-soft); }
+.title-crest { width: 32%; margin: 1.4em auto; }
+
+.title-links {
+    margin-top: 0.6em;
+    font-family: 'Cinzel', serif;
+    font-size: 0.8em;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.dot { margin: 0 0.6em; color: var(--gold-dim); }
+
+/* Contents */
+
+.contents { text-align: center; }
+.contents h2 { margin-bottom: 0.8em; }
+.contents ol { list-style: none; text-align: left; }
+
+.contents a {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6em;
+    padding: 0.45em 0;
+    color: var(--ink);
+    font-family: 'Cinzel', serif;
+    font-size: 0.95em;
+    text-decoration: none;
+}
+
+.contents a:hover .contents-title { color: var(--wine); }
+.contents-numeral { min-width: 2em; color: var(--wine); font-weight: 700; }
+.contents-leader { flex: 1; border-bottom: 1px dotted var(--line); transform: translateY(-0.3em); }
+.contents-page { min-width: 1.5em; color: var(--muted); text-align: right; }
+
+/* Character sheet */
+
+.stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5em;
+}
+
+.stats div {
+    padding: 0.45em 0.7em;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background: rgba(255, 250, 230, 0.35);
+}
+
+.stats dt {
+    color: var(--wine);
+    font-family: 'Cinzel', serif;
+    font-size: 0.62em;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+}
+
+.stats dd { font-size: 0.92em; line-height: 1.3; }
+
+/* Spellbook */
+
+.skill-group {
+    padding: 0.7em 0.8em;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background: rgba(255, 250, 230, 0.35);
+}
+
+.skill-group ul { display: flex; flex-wrap: wrap; gap: 0.35em; list-style: none; }
+
+.skill-group li {
+    padding: 0.05em 0.6em;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(255, 250, 230, 0.6);
+    font-size: 0.92em;
+}
+
+/* Quest log */
+
+.quest {
+    padding: 0.75em 0.9em;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background: rgba(255, 250, 230, 0.4);
+    box-shadow: 2px 3px 0 rgba(110, 80, 40, 0.15);
+}
+
+.quest-number {
+    color: var(--wine);
+    font-family: 'Cinzel', serif;
+    font-size: 0.6em;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+}
+
+.quest-text {
+    color: var(--ink-soft);
+    font-size: 0.9em;
+    line-height: 1.4;
+}
+
+.quest-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.9em;
+    margin-top: 0.5em;
+}
+
+.quest-link {
+    font-family: 'Cinzel', serif;
+    font-size: 0.68em;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.quest-status { color: var(--muted); font-style: italic; }
+
+/* "View project" is a wax seal that cracks when the wand touches it. */
+.seal-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5em;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--wine);
+    cursor: pointer;
+    font-family: 'Cinzel', serif;
+    font-size: 0.7em;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.seal-label { border-bottom: 1px dotted var(--gold-dim); }
+.seal-button:hover .seal-label { border-bottom-style: solid; }
+
+/* Journey */
+
+.entries { list-style: none; }
+.entry { position: relative; padding: 0.3em 0 0.5em 1.9em; }
+.entry h4 { color: var(--leather-dark); font-family: 'Cinzel', serif; font-size: 0.9em; }
+.entry p { color: var(--ink-soft); line-height: 1.35; }
+.page .entry-period {
+    margin-top: 0.15em;
+    color: var(--muted);
+    font-family: 'Cinzel', serif;
+    font-size: 0.66em;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+/* Contact */
+
+.raven-email {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4em 0.8em;
+    font-size: 1.05em;
+}
+
+.copy-status { color: var(--muted); font-size: 0.85em; font-style: italic; }
+
+.contact-links {
+    font-family: 'Cinzel', serif;
+    font-size: 0.8em;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.contact-github { color: var(--muted); font-size: 0.9em; }
+
+/* ---------- Project pages (the wand jump destination) ---------- */
+
+.project-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 900;
+    animation: layer-in 0.25s ease-out;
+}
+
+@keyframes layer-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+.project-spread { position: absolute; inset: 0; }
+
+.project-spread .page {
+    inset: 0 auto 0 0;
+    width: var(--page-w);
+}
+
+.project-spread .page--right { left: var(--page-w); }
+
+.project-title {
+    margin: 0.2em 0 0.4em;
+    color: var(--leather-dark);
+    font-family: 'Cinzel Decorative', 'Cinzel', serif;
+    font-size: 1.5em;
+    line-height: 1.15;
+}
+
+.project-title:focus { outline: none; }
+
+.project-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4em 1.2em;
+    margin-top: 0.8em;
+    font-family: 'Cinzel', serif;
+    font-size: 0.75em;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.page--single .readme {
+    margin-top: 1.2em;
+    padding-top: 1em;
+    border-top: 3px double var(--line);
+}
+
+.readme { color: var(--ink-soft); font-size: 0.95em; }
+.readme .project-name { display: none; }
+.readme h3 { margin: 1.1em 0 0.4em; }
+.readme h3:first-of-type { margin-top: 0; }
+.readme p { margin-bottom: 0.7em; }
+.readme strong { color: var(--ink); }
+.readme .md-list { margin: 0 0 0.8em 1.2em; }
+.readme .md-list li { margin: 0.2em 0; }
+.readme .md-link { color: var(--wine); font-weight: 600; overflow-wrap: anywhere; }
+.readme .md-rule { margin: 1em 0; border: 0; border-top: 1px solid var(--line); }
+.readme .md-image { height: auto; margin: 0.8em 0; border: 1px solid var(--line); }
+
+.readme .inline-code {
+    padding: 0 0.3em;
+    border-radius: 3px;
+    background: rgba(110, 80, 40, 0.12);
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 0.82em;
+}
+
+.project-nav {
+    display: flex;
+    justify-content: space-between;
+    gap: 1em;
+}
+
+.page--right .project-nav { justify-content: flex-end; }
+
+.project-nav-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--wine);
+    cursor: pointer;
+    font-family: 'Cinzel', serif;
+    font-size: 1em;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+/* Silk ribbon bookmark: returns to the Quest Log */
+.ribbon {
+    position: absolute;
+    top: -6px;
+    left: calc(var(--page-w) * 1.925 - 14px);
+    z-index: 10;
+    width: calc(var(--page-w) * 0.075);
+    min-width: 30px;
+    height: 26%;
+    padding: 1.1em 0 0;
+    border: 0;
+    background: linear-gradient(90deg, #5c1515, #962f2f 45%, #6d1b1b);
+    box-shadow: 2px 3px 6px rgba(0, 0, 0, 0.35);
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 90%, 0 100%);
+    color: #f3dfb0;
+    cursor: pointer;
+    font-family: 'Cinzel', serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    writing-mode: vertical-rl;
+    transition: height 0.2s ease;
+}
+
+.ribbon:hover { height: 29%; }
+.is-single .ribbon { left: auto; right: 4px; min-width: 26px; }
+.is-single .page--project .page-inner { padding-right: 36px; }
+
+/* ---------- Riffle pages ---------- */
+
+/* Faint lines of text so the riffle reads as real pages flying past. */
+.leaf--decoy .page {
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+}
+
+.leaf--decoy .page--blank::after {
+    content: '';
+    position: absolute;
+    inset: 12% 12% 10%;
+    background: repeating-linear-gradient(transparent 0 14px, rgba(74, 54, 32, 0.16) 14px 16px, transparent 16px 26px);
+    -webkit-mask-image: linear-gradient(90deg, #000 70%, transparent);
+    mask-image: linear-gradient(90deg, #000 70%, transparent);
+}
+
+/* ---------- Load error ---------- */
+
+.load-error {
+    display: grid;
+    place-items: center;
+    align-content: center;
+    gap: 16px;
+    min-height: 100vh;
+    color: #e6c876;
+    font-family: 'Cinzel', serif;
+    text-align: center;
+}
+
+.load-error .seal-button { font-size: 13px; }
+
+/* ---------- Phones: one page, simpler motion ---------- */
+
+.is-single .cover { border-radius: 4px 10px 10px 4px; box-shadow: inset 10px 0 14px -10px rgba(0, 0, 0, 0.7), 0 16px 30px rgba(0, 0, 0, 0.55); }
+.is-single .page-inner { padding: 7% 8% 5%; }
+.is-single .clasp { right: -10px; }
+
+/* =====================================================================
+   Phase 2: motion and art
+   ===================================================================== */
+
+/* ---------- Night backdrop: twinkling stars, raven constellation, floating candles ---------- */
+
+.backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.twinkle {
+    position: absolute;
+    left: var(--x);
+    top: var(--y);
+    width: var(--s);
+    height: var(--s);
+    border-radius: 50%;
+    background: #dfe6ff;
+    opacity: 0.2;
+    animation: twinkle 4.5s ease-in-out var(--t) infinite;
+}
+
+@keyframes twinkle {
+    0%, 100% { opacity: 0.12; }
+    50% { opacity: 0.7; }
+}
+
+.constellation {
+    position: absolute;
+    top: 5%;
+    left: 3%;
+    width: min(300px, 26vw);
+    opacity: 0.55;
+    translate: calc(var(--mx, 0) * -6px) calc(var(--my, 0) * -4px + var(--p, 0) * -5px);
+}
+
+.constellation-lines { animation: draw 8s 1.5s ease-in-out forwards; }
+
+.constellation-star {
+    filter: drop-shadow(0 0 2px #c9d6ff);
+    animation: twinkle 3.6s ease-in-out calc(var(--i) * 0.35s) infinite;
+}
+
+.float-candle {
+    position: absolute;
+    left: var(--x);
+    top: var(--y);
+    width: calc(26px * var(--s));
+    opacity: calc(0.35 + var(--s) * 0.4);
+    filter: blur(calc((1 - var(--s)) * 1.8px));
+    translate: calc(var(--mx, 0) * 14px * var(--d)) calc(var(--my, 0) * 10px * var(--d) + var(--p, 0) * -14px * var(--d));
+    animation: candle-bob calc(5s + var(--d) * 2.5s) ease-in-out infinite;
+}
+
+@keyframes candle-bob {
+    0%, 100% { transform: translateY(0) rotate(-1.2deg); }
+    50% { transform: translateY(-14px) rotate(1.2deg); }
+}
+
+.candle-flame,
+.milestone-flame {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    animation: flame 1.7s ease-in-out infinite alternate;
+}
+
+.candle-glow { animation: glow-pulse 2.3s ease-in-out infinite alternate; }
+
+@keyframes flame {
+    0% { transform: scale(1, 1) skewX(0deg); }
+    50% { transform: scale(0.9, 1.1) skewX(3deg); }
+    100% { transform: scale(1.05, 0.94) skewX(-3deg); }
+}
+
+@keyframes glow-pulse {
+    from { opacity: 0.3; }
+    to { opacity: 0.55; }
+}
+
+/* ---------- Opening: light from inside and dust motes ---------- */
+
+.opening-glow {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: var(--page-w);
+    height: var(--page-h);
+    opacity: calc(var(--glow, 0) * 0.9);
+    pointer-events: none;
+    background: radial-gradient(ellipse 70% 75% at 0% 50%, rgba(255, 214, 140, 0.6), transparent 70%);
+    mix-blend-mode: screen;
+}
+
+.is-single .opening-glow { left: 0; }
+
+.dust {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 2;
+    width: calc(var(--page-w) * 1.6);
+    height: var(--page-h);
+    opacity: var(--glow, 0);
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+}
+
+.mote {
+    position: absolute;
+    left: var(--x);
+    top: var(--y);
+    width: var(--s);
+    height: var(--s);
+    border-radius: 50%;
+    background: rgba(255, 232, 176, 0.95);
+    box-shadow: 0 0 6px rgba(255, 210, 130, 0.85);
+    animation: mote-float 6s ease-in-out var(--t) infinite;
+}
+
+@keyframes mote-float {
+    0% { transform: translate(0, 0); opacity: 0; }
+    25% { opacity: 1; }
+    100% { transform: translate(24px, -70px); opacity: 0; }
+}
+
+/* ---------- Turning: shadow cast by the lifting page, page-edge stacks ---------- */
+
+.turn-shadow {
+    position: absolute;
+    top: 0;
+    width: var(--page-w);
+    height: var(--page-h);
+    pointer-events: none;
+}
+
+.turn-shadow--right {
+    left: 50%;
+    background: linear-gradient(to right, rgba(25, 15, 5, calc(var(--shade-right, 0) * 0.5)), transparent calc(var(--shade-right, 0) * 80%));
+}
+
+.turn-shadow--left {
+    left: calc(50% - var(--page-w));
+    background: linear-gradient(to left, rgba(25, 15, 5, calc(var(--shade-left, 0) * 0.5)), transparent calc(var(--shade-left, 0) * 80%));
+}
+
+.is-single .turn-shadow--right { left: 0; }
+.is-single .turn-shadow--left { display: none; }
+
+.stack {
+    position: absolute;
+    top: 3px;
+    z-index: 0;
+    width: var(--page-w);
+    height: calc(var(--page-h) - 6px);
+    pointer-events: none;
+    background: repeating-linear-gradient(90deg, #efe3c0 0 1px, #c9b688 1px 2px);
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.4);
+}
+
+.stack--right {
+    left: 50%;
+    border-radius: 0 4px 4px 0;
+    transform: translateX(var(--stack-right, 0px));
+}
+
+.stack--left {
+    left: calc(50% - var(--page-w));
+    border-radius: 4px 0 0 4px;
+    transform: translateX(calc(-1 * var(--stack-left, 0px)));
+}
+
+.is-single .stack--left { display: none; }
+.is-single .stack--right { left: 0; }
+
+/* ---------- Candlelight following the pointer ---------- */
+
+.candlelight {
+    position: absolute;
+    inset: 0;
+    z-index: 950;
+    opacity: 0;
+    pointer-events: none;
+    background: radial-gradient(circle 240px at var(--cx, 50%) var(--cy, 50%), rgba(255, 190, 105, 0.18), transparent 70%);
+    mix-blend-mode: screen;
+    transition: opacity 0.5s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .book:hover .candlelight { opacity: 1; }
+}
+
+/* ---------- Cover details ---------- */
+
+/* Inner tooled vine border (inside the double frame). */
+.cover-vine {
+    position: absolute;
+    inset: 8.4% 9.9% 8.4% 10.9%;
+    border: 7px solid transparent;
+    border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='24' height='24'%3E%3Cg fill='none' stroke='%23c9a24a' stroke-width='1.2'%3E%3Cpath d='M8 4Q10 1 12 4T16 4M8 20Q10 17 12 20T16 20M4 8Q1 10 4 12T4 16M20 8Q17 10 20 12T20 16'/%3E%3C/g%3E%3Cg fill='%23c9a24a'%3E%3Cpath d='M4 1.5L6.5 4L4 6.5L1.5 4ZM20 1.5L22.5 4L20 6.5L17.5 4ZM4 17.5L6.5 20L4 22.5L1.5 20ZM20 17.5L22.5 20L20 22.5L17.5 20Z'/%3E%3C/g%3E%3C/svg%3E") 8 round;
+    opacity: 0.7;
+}
+
+.face--back .cover-vine { inset: 8.4% 10.9% 8.4% 9.9%; }
+
+/* The groove where the board bends at the spine. */
+.cover-hinge {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 4.2%;
+    width: 5px;
+    pointer-events: none;
+    background: linear-gradient(90deg, rgba(0, 0, 0, 0.5), rgba(255, 255, 255, 0.08) 60%, transparent);
+}
+
+.face--back .cover-hinge { left: auto; right: 4.2%; transform: scaleX(-1); }
+
+/* Flourishes are tooled in when the page loads. */
+.cover .draw path {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: draw 1.8s 0.3s ease-in-out forwards;
+}
+
+.cover .fill-in { animation: fade-in 0.8s 1.5s both; }
+
+/* The clasp: strap lifts off, buckle pops. */
+.clasp.is-unbuckling .clasp-strap { animation: strap-lift 0.5s ease-out forwards; }
+.clasp.is-unbuckling .clasp-buckle { animation: buckle-pop 0.35s ease-out forwards; }
+
+@keyframes strap-lift {
+    to { transform: translateX(20px) rotate(12deg); }
+}
+
+@keyframes buckle-pop {
+    50% { transform: translate(-50%, -50%) scale(1.3); }
+    100% { transform: translate(calc(-50% + 20px), -60%) scale(0.95); }
+}
+
+/* ---------- Ink reveal and self-drawing ornaments ---------- */
+
+@keyframes draw {
+    to { stroke-dashoffset: 0; }
+}
+
+@keyframes fade-in {
+    from { opacity: 0; }
+}
+
+@keyframes fade-in-to-full {
+    to { opacity: 1; }
+}
+
+@keyframes ink-reveal {
+    0% { opacity: 0; filter: blur(3px); transform: translateY(4px); }
+    60% { filter: blur(0.4px); }
+    100% { opacity: 1; filter: none; transform: none; }
+}
+
+.awaits-ink .page-body { visibility: hidden; }
+
+.is-inking .page-body > :not(.title-page):not(.contents):not(.project-intro),
+.is-inking .title-page > *,
+.is-inking .contents > *,
+.is-inking .project-intro > *,
+.readme.is-inking > * {
+    animation: ink-reveal 0.9s cubic-bezier(0.3, 0.6, 0.3, 1) both;
+    animation-delay: calc(var(--n, 0) * 120ms);
+}
+
+.awaits-ink .draw path,
+.is-inking .draw path {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+}
+
+.is-inking .draw path {
+    animation: draw 1.3s ease-in-out forwards;
+    animation-delay: calc(var(--n, 0) * 120ms + 0.1s);
+}
+
+.is-inking .marginalia .draw path { animation-delay: 0.9s; animation-duration: 2s; }
+
+.awaits-ink .fill-in,
+.is-inking .fill-in { opacity: 0; }
+
+.is-inking .fill-in {
+    animation: fade-in-to-full 0.6s forwards;
+    animation-delay: calc(var(--n, 0) * 120ms + 0.9s);
+}
+
+/* ---------- Margins: doodles and walking footprints ---------- */
+
+.marginalia {
+    position: absolute;
+    bottom: 13%;
+    z-index: 1;
+    width: calc(var(--page-w) * 0.062);
+    color: var(--ink-soft);
+    opacity: 0.38;
+    pointer-events: none;
+}
+
+.marginalia--right { right: calc(var(--page-w) * 0.016); }
+.marginalia--left { left: calc(var(--page-w) * 0.016); }
+
+.doodle { width: 100%; height: auto; }
+
+.marginalia:has(.footprints) {
+    top: 14%;
+    bottom: 14%;
+    opacity: 0.55;
+}
+
+.footprints {
+    display: flex;
+    flex-direction: column-reverse;
+    justify-content: space-between;
+    height: 100%;
+}
+
+.footprint {
+    width: 8px;
+    opacity: 0;
+    animation: footstep 9s linear infinite;
+    animation-delay: calc(var(--i) * 0.9s);
+}
+
+.footprint[data-side="r"] { margin-left: 9px; transform: rotate(8deg); }
+.footprint[data-side="l"] { transform: rotate(-8deg) scaleX(-1); }
+
+@keyframes footstep {
+    0% { opacity: 0; }
+    3% { opacity: 0.95; }
+    35% { opacity: 0.55; }
+    55%, 100% { opacity: 0; }
+}
+
+/* ---------- Illuminated initials, sigils, tail ornaments ---------- */
+
+.drop-cap {
+    position: relative;
+    float: left;
+    width: 2.5em;
+    height: 2.5em;
+    margin: 0.22em 0.5em 0 0;
+    color: var(--gold);
+    font-style: normal;
+}
+
+.drop-cap-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+.drop-cap-letter {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding-top: 0.08em;
+    color: var(--gold-bright);
+    font-family: 'Cinzel Decorative', 'Cinzel', serif;
+    font-size: 1.55em;
+    font-weight: 900;
+    line-height: 1;
+    text-shadow: 0 1px 0 rgba(0, 0, 0, 0.55);
+}
+
+.tailpiece {
+    width: 38%;
+    margin: 1.2em auto 0;
+    color: var(--gold-dim);
+}
+
+.skill-group h3 { display: flex; align-items: center; gap: 0.45em; }
+.sigil { flex: none; width: 1.45em; height: 1.45em; color: var(--wine); }
+
+/* ---------- Quest cards: pinned, tilted, with an emblem ---------- */
+
+.quest {
+    position: relative;
+    padding-right: 3.6em;
+    transform: rotate(var(--tilt, 0deg));
+}
+
+.quest-pin {
+    position: absolute;
+    top: -5px;
+    left: 50%;
+    width: 11px;
+    height: 11px;
+    margin-left: -5px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff1c4, #c9a24a 45%, #6d4f1c);
+    box-shadow: 0 2px 2px rgba(0, 0, 0, 0.45);
+}
+
+.quest-emblem {
+    position: absolute;
+    top: 0.7em;
+    right: 0.7em;
+    width: 2.5em;
+    height: 2.5em;
+    color: var(--gold-dim);
+}
+
+/* A small wand replaces the cursor over quests (mouse only). */
+@media (hover: hover) and (pointer: fine) {
+    .quest,
+    .quest .seal-button {
+        cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cpath d='M5 5L27 27' stroke='%233f2713' stroke-width='3.2' stroke-linecap='round'/%3E%3Cpath d='M19 19L27 27' stroke='%23170d05' stroke-width='4.4' stroke-linecap='round'/%3E%3Ccircle cx='4' cy='4' r='2.4' fill='%23fff3cc'/%3E%3Cpath d='M4 0V2M0 4H2M7 4H8M4 7V8' stroke='%23e6c876' stroke-width='1.2'/%3E%3C/svg%3E") 4 4, pointer;
+    }
+}
+
+.wax-seal {
+    flex: none;
+    width: 2.6em;
+    height: 2.6em;
+    overflow: visible;
+    filter: drop-shadow(0 2px 2px rgba(60, 10, 10, 0.45));
+    transition: transform 0.25s ease, filter 0.3s ease;
+}
+
+.quest:hover .wax-seal,
+.seal-button:focus-visible .wax-seal {
+    filter: drop-shadow(0 0 7px rgba(255, 190, 120, 0.9)) drop-shadow(0 2px 2px rgba(60, 10, 10, 0.45));
+    transform: rotate(-6deg) scale(1.07);
+}
+
+.seal-half {
+    transform-box: fill-box;
+    transform-origin: center;
+    transition: transform 0.35s 0.12s cubic-bezier(0.3, 0.7, 0.3, 1);
+}
+
+.seal-crack { stroke-dasharray: 1; stroke-dashoffset: 1; }
+.is-breaking .seal-crack { stroke-dashoffset: 0; transition: stroke-dashoffset 0.18s ease-in; }
+.is-breaking .seal-half--left { transform: translate(-3px, 2px) rotate(-14deg); }
+.is-breaking .seal-half--right { transform: translate(3px, 2px) rotate(12deg); }
+
+.seal-button--plain { font-size: 0.8em; }
+
+/* ---------- The wand, sparks and incantations ---------- */
+
+.spell-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.spell-wand {
+    position: absolute;
+    height: 20px;
+    transform-origin: 0 50%;
+    filter: drop-shadow(0 6px 6px rgba(0, 0, 0, 0.5));
+}
+
+.spell-wand svg { width: 100%; height: 100%; }
+
+.spark {
+    position: absolute;
+    border-radius: 50%;
+    box-shadow: 0 0 8px 2px rgba(255, 220, 150, 0.75);
+}
+
+.incantation {
+    position: absolute;
+    color: var(--gold-bright);
+    font-family: 'Cinzel Decorative', 'Cinzel', serif;
+    font-size: 22px;
+    font-weight: 700;
+    text-shadow: 0 0 12px rgba(255, 214, 120, 0.9), 0 2px 4px rgba(0, 0, 0, 0.7);
+    white-space: nowrap;
+}
+
+/* ---------- Arrival on a project ---------- */
+
+.project-emblem {
+    width: 3.4em;
+    height: 3.4em;
+    margin-bottom: 0.3em;
+    color: var(--gold-dim);
+}
+
+/* Landing on a project: the title flashes gold, the emblem glows. Nothing is hidden first. */
+.project-layer.is-arriving .project-title { animation: gold-flash 1.8s 0.05s both; }
+.project-layer.is-arriving .project-emblem { animation: emblem-glow 1.8s both; }
+
+@keyframes emblem-glow {
+    0% { filter: drop-shadow(0 0 10px rgba(230, 200, 118, 0.95)); color: var(--gold); }
+    100% { filter: none; }
+}
+
+/* The ribbon appears once the pages have landed. */
+.project-layer.is-riffling .ribbon { opacity: 0; }
+.ribbon { transition: height 0.2s ease, opacity 0.4s ease; }
+
+@keyframes gold-flash {
+    0% { color: var(--gold-bright); text-shadow: 0 0 14px rgba(230, 200, 118, 0.95); }
+    100% { color: var(--leather-dark); text-shadow: none; }
+}
+
+/* Long READMEs fade at the bottom while there is more to read. */
+.page-body--scroll.has-more {
+    -webkit-mask-image: linear-gradient(to bottom, #000 84%, transparent);
+    mask-image: linear-gradient(to bottom, #000 84%, transparent);
+}
+
+/* ---------- The Journey: an inked trail and candle milestones ---------- */
+
+.milestone {
+    position: absolute;
+    top: 0.15em;
+    left: 0;
+    width: 1.05em;
+    height: 1.7em;
+    overflow: visible;
+    color: var(--gold-dim);
+}
+
+.entry::before {
+    content: '';
+    position: absolute;
+    top: 2.05em;
+    bottom: -1.1em;
+    left: 0.5em;
+    border-left: 1.5px dashed var(--gold-dim);
+    opacity: 0.75;
+    transform-origin: top;
+}
+
+.is-inking .entry::before {
+    animation: path-grow 1s both;
+    animation-delay: calc(var(--n, 0) * 120ms + 0.4s);
+}
+
+@keyframes path-grow {
+    from { transform: scaleY(0); }
+}
+
+.awaits-ink .milestone-flame { opacity: 0; }
+
+.is-inking .milestone-flame {
+    animation: light-up 0.5s ease-out both, flame 1.7s ease-in-out infinite alternate;
+    animation-delay: calc(var(--n, 0) * 120ms + 0.9s), calc(var(--n, 0) * 120ms + 1.4s);
+}
+
+@keyframes light-up {
+    from { opacity: 0; transform: scale(0.3); }
+    to { opacity: 1; transform: none; }
+}
+
+/* ---------- Send a Raven ---------- */
+
+.raven-post {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5em 1em;
+}
+
+.raven-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6em;
+    padding: 0.35em 0.9em 0.35em 0.5em;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background: rgba(255, 250, 230, 0.5);
+    color: var(--wine);
+    cursor: pointer;
+    font-family: 'Cinzel', serif;
+    font-size: 0.75em;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.raven-button:hover { border-color: var(--gold); }
+
+.raven-letter { width: 2.4em; height: auto; overflow: visible; }
+
+.letter-seal {
+    transform: scale(0);
+    transform-box: fill-box;
+    transform-origin: center;
+    transition: transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.letter-flap { transform-box: fill-box; transform-origin: top; }
+
+.is-sealed .letter-seal,
+.raven-letter.is-carried .letter-seal { transform: scale(1); }
+
+.is-sealed .letter-flap { animation: flap-fold 0.35s ease-out; }
+
+@keyframes flap-fold {
+    from { transform: scaleY(-1); }
+}
+
+.raven-flight {
+    position: absolute;
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+}
+
+.raven-flight .raven-letter { position: relative; width: 100%; }
+
+.raven-flight .flying-raven {
+    position: absolute;
+    top: -105%;
+    left: -55%;
+    width: 210%;
+    color: #17110b;
+    filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45));
+}
+
+.flying-raven .wing--up { animation: flap-up 0.3s steps(1) infinite; }
+.flying-raven .wing--down { opacity: 0; animation: flap-down 0.3s steps(1) infinite; }
+
+@keyframes flap-up {
+    0% { opacity: 1; }
+    50% { opacity: 0; }
+}
+
+@keyframes flap-down {
+    0% { opacity: 0; }
+    50% { opacity: 1; }
+}
+
+/* ---------- Phones and reduced motion ---------- */
+
+@media (max-width: 700px) {
+    .float-candle:nth-of-type(n + 4) { display: none; }
+    .constellation { width: 40vw; opacity: 0.4; }
+    .incantation { font-size: 18px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .float-candle,
+    .constellation { translate: none; }
+    .constellation-lines { stroke-dashoffset: 0; }
+    .footprint { opacity: 0.6; animation: none !important; }
+    .dust,
+    .opening-glow,
+    .candlelight { display: none; }
+    .cover .draw path { stroke-dasharray: none; }
+}
+
+/* Stacks only show on a side that holds pages. */
+.stack--left { opacity: var(--stack-left-on, 0); }
+.stack--right { opacity: var(--stack-right-on, 1); }
+
+/* ---------- Colophon (last page) ---------- */
+
+.page--colophon .page-body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.colophon {
+    max-width: 85%;
+    text-align: center;
+}
+
+.colophon-finis {
+    margin-bottom: 0.6em;
+    color: var(--leather-dark);
+    font-family: 'Cinzel Decorative', 'Cinzel', serif;
+    font-size: 1.6em;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+}
+
+.colophon-small {
+    margin-top: 0.8em;
+    color: var(--muted);
+    font-size: 0.85em;
+    font-style: italic;
+}
+
+.colophon-actions {
+    margin-top: 1.4em;
+    font-family: 'Cinzel', serif;
+    font-size: 0.8em;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.colophon-actions button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--wine);
+    cursor: pointer;
+    font: inherit;
+    letter-spacing: inherit;
+    text-decoration: underline;
+    text-transform: inherit;
+}
+
+/* ---------- Spell components (project technologies) ---------- */
+
+.project-tech { margin-top: 1.3em; }
+
+.project-tech:not([hidden]) { animation: ink-reveal 0.9s cubic-bezier(0.3, 0.6, 0.3, 1) both; }
+
+.tech-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35em;
+    list-style: none;
+}
+
+.tech-chips li {
+    padding: 0.05em 0.6em;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(255, 250, 230, 0.6);
+    font-size: 0.85em;
+}
+
+/* Phones: keep the margins clean. */
+.is-single .marginalia { display: none; }
+
+/* =====================================================================
+   Phase 3.1: page turning
+   ===================================================================== */
+
+/* While a paper leaf turns it is split into hinged strips (.flap, nested), so the page curls.
+   Sizes, clipping, joint angles and shading (--shade-a → --shade-b across each strip) come
+   from book.js. Strips overlap by 1px so no seam shows where they meet. */
+.flap {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    pointer-events: none;
+    transform-origin: left center;
+    transform-style: preserve-3d;
+}
+
+.flap-face {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -1px;
+    right: 0;
+    overflow: hidden;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+}
+
+.flap-face--back { transform: rotateY(180deg); }
+
+.flap-clip {
+    position: absolute;
+    top: 0;
+    width: var(--page-w);
+    height: 100%;
+}
+
+/* Shading follows each strip's angle; front faces run spine → edge left to right,
+   back faces right to left. */
+.leaf.is-bending > .face::after,
+.flap-face::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+    opacity: 1;
+    background: linear-gradient(to right, rgba(25, 15, 4, var(--shade-a, 0)), rgba(25, 15, 4, var(--shade-b, 0)));
+}
+
+.leaf.is-bending > .face--back::after,
+.flap-face--back::after {
+    background: linear-gradient(to left, rgba(25, 15, 4, var(--shade-a, 0)), rgba(25, 15, 4, var(--shade-b, 0)));
+}
+
+@supports (opacity: calc(sin(90deg))) {
+    .is-spread .leaf.is-bending > .face::after { opacity: 1; }
+}
+
+/* Riffle: the page that stays put until it's covered. */
+.riffle-snapshot {
+    position: absolute;
+    top: 0;
+    z-index: 990;
+    width: var(--page-w);
+    height: var(--page-h);
+    pointer-events: none;
+}
+
+.riffle-snapshot--left { left: calc(50% - var(--page-w)); }
+.riffle-snapshot--right { left: 50%; }
+.is-single .riffle-snapshot--right { left: 0; }
+
+/* Phones: a riffle page that has flown past simply leaves. */
+.is-single .leaf--decoy .face--back { visibility: hidden; }
+
+/* Copies of pages (bending flap, riffle pages, snapshots) must look exactly like the page
+   they copy: never replay ink, fades or glows. */
+.flap *,
+.leaf--decoy *,
+.riffle-snapshot * {
+    animation: none !important;
+    transition: none !important;
+}
+
+.flap .footprint,
+.leaf--decoy .footprint,
+.riffle-snapshot .footprint { opacity: 0.5; }
+
+/* =====================================================================
+   Quests as chapters of the book
+   ===================================================================== */
+
+.quest-header { margin-bottom: 1em; }
+.quest-header .project-emblem { width: 3em; height: 3em; margin-bottom: 0.3em; }
+
+.page--quest .project-title { font-size: 1.45em; }
+
+.quest-nav {
+    font-family: 'Cinzel', serif;
+    font-size: 0.75em;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.quest-nav a { text-decoration: none; border-bottom: 1px dotted var(--gold-dim); }
+
+.quest-divider .tailpiece { margin-top: 0.2em; }
+
+/* README text on quest pages */
+.page--quest .block > h3 { margin: 0.2em 0 0.35em; }
+.page--quest p { color: var(--ink-soft); font-size: 0.95em; }
+.page--quest strong { color: var(--ink); }
+.page--quest .md-list { margin: 0 0 0 1.2em; color: var(--ink-soft); font-size: 0.95em; }
+.page--quest .md-list li { margin: 0; }
+.page--quest .md-link { color: var(--wine); font-weight: 600; overflow-wrap: anywhere; }
+.page--quest .md-rule { margin: 0.5em 0; border: 0; border-top: 1px solid var(--line); }
+.page--quest .md-image { height: auto; border: 1px solid var(--line); }
+
+.page--quest .inline-code {
+    padding: 0 0.3em;
+    border-radius: 3px;
+    background: rgba(110, 80, 40, 0.12);
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 0.82em;
+}
+
+/* The next item of a list sits close to the previous one, even across blocks. */
+.block + .block--tight { margin-top: 0.3em; }
+
+/* Where a quest comes from (e.g. "Graduation project"), under its title. */
+.quest-context {
+    margin-top: 0.15em;
+    color: var(--muted);
+    font-family: 'Cinzel', serif;
+    font-size: 0.68em;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.quest .quest-context { margin: -0.2em 0 0.35em; }

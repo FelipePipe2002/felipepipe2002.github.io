@@ -3,114 +3,49 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Portfolio Terminal</title>
-    <link rel="stylesheet" href="styles.css?v=20260731-medieval12">
+    <title>Felipe Manuel Bertoldi · Software Developer</title>
+    <meta name="description" content="Portfolio of Felipe Manuel Bertoldi, software developer and systems engineering student focused on backend and full-stack development with Java, Spring Boot, Angular and PostgreSQL.">
+    <meta name="theme-color" content="#0e0a07">
+    <link rel="canonical" href="https://felipebertoldi.com.ar/">
+
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://felipebertoldi.com.ar/">
+    <meta property="og:title" content="Felipe Manuel Bertoldi · Software Developer">
+    <meta property="og:description" content="Backend and full-stack projects, skills and experience, bound in a grimoire.">
+    <meta property="og:image" content="https://felipebertoldi.com.ar/assets/og-cover.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="A closed blue grimoire with a gold raven crest, titled Felipe Manuel Bertoldi, Software Developer.">
+    <meta name="twitter:card" content="summary_large_image">
+
+    <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Cinzel+Decorative:wght@700;900&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,600&display=swap">
+    <link rel="preload" href="assets/fonts/Photograph-Signature.ttf" as="font" type="font/ttf" crossorigin>
+
+    <link rel="stylesheet" href="css/base.css?v=20261202-10">
+    <link rel="stylesheet" href="css/book.css?v=20261202-10">
 </head>
 <body>
-    <canvas id="particle-canvas"></canvas>
+    <noscript><p class="noscript">This book needs JavaScript to open its pages.</p></noscript>
 
-    <div class="main-container">
-        <div class="terminal-container">
-            <div class="scanline"></div>
-            <div class="terminal-header">
-                <div class="terminal-buttons">
-                    <span class="terminal-button close"></span>
-                    <span class="terminal-button minimize"></span>
-                    <span class="terminal-button maximize"></span>
-                </div>
-                <div class="terminal-title">portfolio@terminal:~</div>
-                <div class="terminal-controls" aria-label="Terminal controls">
-                    <button
-                        type="button"
-                        class="terminal-control view-control"
-                        id="view-toggle"
-                        aria-label="Switch to simple portfolio"
-                        aria-pressed="false"
-                        title="Switch to simple portfolio"
-                    >
-                        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <rect x="3" y="4" width="18" height="16" rx="2"></rect>
-                            <path d="M7 8h4M7 12h10M7 16h7"></path>
-                        </svg>
-                    </button>
-                    <button
-                        type="button"
-                        class="terminal-control sound-control"
-                        id="sound-toggle"
-                        aria-label="Toggle sound"
-                        aria-pressed="true"
-                        title="Toggle sound"
-                    >
-                        <svg class="icon icon-on" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M11 5 6 9H2v6h4l5 4V5Z"></path>
-                            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-                            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
-                        </svg>
-                        <svg class="icon icon-off" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M11 5 6 9H2v6h4l5 4V5Z"></path>
-                            <path d="m22 9-6 6"></path>
-                            <path d="m16 9 6 6"></path>
-                        </svg>
-                    </button>
-                    <button
-                        type="button"
-                        class="terminal-control animation-control"
-                        id="animation-toggle"
-                        aria-label="Toggle animation"
-                        aria-pressed="true"
-                        title="Toggle animation"
-                    >
-                        <svg class="icon icon-on" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M5 5a2 2 0 0 1 3.01-1.73l10 6a2 2 0 0 1 0 3.46l-10 6A2 2 0 0 1 5 17V5Z"></path>
-                        </svg>
-                        <svg class="icon icon-off" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <rect x="14" y="4" width="4" height="16" rx="1"></rect>
-                            <rect x="6" y="4" width="4" height="16" rx="1"></rect>
-                        </svg>
-                    </button>
-                </div>
-            </div>
+    <div id="ember-field" class="ember-field" aria-hidden="true"></div>
+    <div class="loader" aria-hidden="true"><span class="loader-flame"></span><span class="loader-candle"></span></div>
 
-            <div class="terminal-content">
-                <div class="terminal-output" id="terminal-output"></div>
+    <!-- The book is built by js/book/ from the content in data/ -->
+    <main id="book-view" class="book-view"></main>
 
-                <div class="terminal-input-line">
-                    <span class="prompt">visitor@portfolio:~$</span>
-                    <input
-                        type="text"
-                        id="terminal-input"
-                        class="terminal-input"
-                        autofocus
-                        autocomplete="off"
-                        spellcheck="false"
-                    />
-                </div>
-            </div>
-        </div>
-
-        <div class="project-details-container" id="project-details-container">
-            <div class="scanline"></div>
-            <div class="terminal-header">
-                <div class="terminal-buttons">
-                    <span class="terminal-button close" id="close-project-details"></span>
-                    <span class="terminal-button minimize"></span>
-                    <span class="terminal-button maximize"></span>
-                </div>
-                <div class="terminal-title" id="project-title">Project Details</div>
-            </div>
-
-            <div class="terminal-content">
-                <div class="project-details-content" id="project-details-content">
-                    <!-- Project details will be dynamically inserted here -->
-                </div>
-            </div>
-        </div>
-
-        <main class="simple-portfolio" id="simple-portfolio" aria-hidden="true"></main>
-    </div>
-
-    <script src="particles.js?v=20260531"></script>
-    <script src="markdown-parser.js?v=20260531"></script>
-    <script src="script.js?v=20260731-medieval12"></script>
+    <script src="js/core/util.js?v=20261202-10" defer></script>
+    <script src="js/core/markdown.js?v=20261202-10" defer></script>
+    <script src="js/core/data.js?v=20261202-10" defer></script>
+    <script src="js/effects/embers.js?v=20261202-10" defer></script>
+    <script src="js/book/art.js?v=20261202-10" defer></script>
+    <script src="js/book/content.js?v=20261202-10" defer></script>
+    <script src="js/book/paginate.js?v=20261202-10" defer></script>
+    <script src="js/book/motion.js?v=20261202-10" defer></script>
+    <script src="js/book/book.js?v=20261202-10" defer></script>
+    <script src="js/main.js?v=20261202-10" defer></script>
 </body>
 </html>

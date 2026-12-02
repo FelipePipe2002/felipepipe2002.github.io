@@ -1,0 +1,161 @@
+/* Shared base: fonts, reset, stage background, embers, reduced motion. */
+
+@font-face {
+    font-family: 'Photograph Signature';
+    src: url('../assets/fonts/Photograph-Signature.ttf') format('truetype');
+    font-display: swap;
+}
+
+*,
+*::before,
+*::after {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html {
+    /* Removes the double-tap zoom delay without blocking pinch-zoom. */
+    touch-action: manipulation;
+    -webkit-text-size-adjust: 100%;
+    background: #0e0a07;
+}
+
+/* The page never scrolls: the book turns its own pages (wheel, keys, touch). */
+html,
+body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+}
+
+body {
+    min-height: 100vh;
+    background:
+        radial-gradient(ellipse 60% 50% at 50% 45%, rgba(255, 170, 80, 0.13), transparent 70%),
+        radial-gradient(ellipse 90% 60% at 50% 110%, rgba(42, 61, 107, 0.25), transparent 70%),
+        #0e0a07;
+    background-attachment: fixed;
+    color: #2a1c0f;
+    font-family: 'EB Garamond', Georgia, 'Times New Roman', serif;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+img,
+svg {
+    display: block;
+    max-width: 100%;
+}
+
+button {
+    font: inherit;
+    color: inherit;
+}
+
+.visually-hidden {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+.noscript {
+    padding: 40px 20px;
+    color: #e6c876;
+    text-align: center;
+}
+
+/* ---------- Embers ---------- */
+
+.ember-field {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.ember {
+    position: absolute;
+    bottom: -20px;
+    left: var(--left);
+    width: var(--size);
+    height: var(--size);
+    border-radius: 50%;
+    background: radial-gradient(circle, #fff8e0 0%, #ffbb55 30%, #ff7a20 62%, transparent 75%);
+    box-shadow: 0 0 5px 1px rgba(255, 150, 60, 0.5), 0 0 11px 3px rgba(255, 90, 20, 0.2);
+    animation: ember-rise var(--duration) linear var(--delay, 0s) infinite;
+}
+
+@keyframes ember-rise {
+    0%   { transform: translate(0, 0) scale(0.8); opacity: 0; }
+    8%   { opacity: 0.85; transform: translate(calc(var(--drift) * 0.1), -8vh) scale(1); }
+    22%  { opacity: 0.65; transform: translate(calc(var(--drift) * 0.35), -22vh) scale(0.85); }
+    38%  { opacity: 0.85; transform: translate(calc(var(--drift) * 0.15), -38vh) scale(1.05); }
+    55%  { opacity: 0.6;  transform: translate(calc(var(--drift) * -0.25), -55vh) scale(0.8); }
+    72%  { opacity: 0.8;  transform: translate(calc(var(--drift) * 0.5), -72vh) scale(1); }
+    88%  { opacity: 0.5;  transform: translate(calc(var(--drift) * 0.8), -88vh) scale(0.75); }
+    100% { opacity: 0; transform: translate(var(--drift), -108vh) scale(0.6); }
+}
+
+/* ---------- Loading: a single candle until the book is ready ---------- */
+
+.loader {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    z-index: 5;
+    display: grid;
+    justify-items: center;
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+    transition: opacity 0.6s ease;
+}
+
+body.is-ready .loader { opacity: 0; }
+
+.loader-flame {
+    width: 14px;
+    height: 24px;
+    border-radius: 50% 50% 45% 45% / 65% 65% 35% 35%;
+    background: radial-gradient(circle at 50% 70%, #fffbe6, #ffd36b 35%, #ff8a2a 75%, transparent 80%);
+    box-shadow: 0 0 24px 8px rgba(255, 180, 80, 0.35);
+    transform-origin: 50% 100%;
+    animation: loader-flicker 1.2s ease-in-out infinite alternate;
+}
+
+.loader-candle {
+    width: 12px;
+    height: 46px;
+    margin-top: 3px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, #d9c9a3, #f6ecd2, #c7b58c);
+}
+
+@keyframes loader-flicker {
+    from { transform: scale(1, 1); }
+    to { transform: scale(0.9, 1.1) skewX(3deg); }
+}
+
+/* ---------- Reduced motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-delay: 0s !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+
+    .ember-field {
+        display: none;
+    }
+}
