@@ -83,22 +83,23 @@ body.is-ready .book-stage { opacity: 1; }
 
 .face--back { transform: rotateY(180deg); }
 
-/* A page darkens as it lifts towards the reader. */
-.face::after {
-    content: '';
+/* The side of a leaf facing away can't be clicked or focused (book.js sets .is-turned). */
+.leaf.is-turned > .face--front,
+.leaf:not(.is-turned) > .face--back { visibility: hidden; }
+
+/* A page darkens as it lifts towards the reader (opacity and, while bending, the gradient
+   are set by book.js on this empty overlay, so the page text is never restyled). */
+.face > .shade,
+.flap-face > .shade {
     position: absolute;
     inset: 0;
     z-index: 5;
     opacity: 0;
     pointer-events: none;
-    background: linear-gradient(to left, rgba(20, 12, 4, 0.05), rgba(20, 12, 4, 0.5));
 }
 
-.face--back::after { background: linear-gradient(to right, rgba(20, 12, 4, 0.05), rgba(20, 12, 4, 0.5)); }
-
-@supports (opacity: calc(sin(90deg))) {
-    .is-spread .face::after { opacity: calc(sin(var(--turn, 0) * 180deg) * 0.7); }
-}
+.face--front > .shade { background: linear-gradient(to left, rgba(20, 12, 4, 0.05), rgba(20, 12, 4, 0.5)); }
+.face--back > .shade { background: linear-gradient(to right, rgba(20, 12, 4, 0.05), rgba(20, 12, 4, 0.5)); }
 
 /* ---------- Covers ---------- */
 
@@ -766,29 +767,6 @@ body.is-ready .book-stage { opacity: 1; }
 
 .contact-github { color: var(--muted); font-size: 0.9em; }
 
-/* ---------- Project pages (the wand jump destination) ---------- */
-
-.project-layer {
-    position: absolute;
-    inset: 0;
-    z-index: 900;
-    animation: layer-in 0.25s ease-out;
-}
-
-@keyframes layer-in {
-    from { opacity: 0; }
-    to { opacity: 1; }
-}
-
-.project-spread { position: absolute; inset: 0; }
-
-.project-spread .page {
-    inset: 0 auto 0 0;
-    width: var(--page-w);
-}
-
-.project-spread .page--right { left: var(--page-w); }
-
 .project-title {
     margin: 0.2em 0 0.4em;
     color: var(--leather-dark);
@@ -809,98 +787,6 @@ body.is-ready .book-stage { opacity: 1; }
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-}
-
-.page--single .readme {
-    margin-top: 1.2em;
-    padding-top: 1em;
-    border-top: 3px double var(--line);
-}
-
-.readme { color: var(--ink-soft); font-size: 0.95em; }
-.readme .project-name { display: none; }
-.readme h3 { margin: 1.1em 0 0.4em; }
-.readme h3:first-of-type { margin-top: 0; }
-.readme p { margin-bottom: 0.7em; }
-.readme strong { color: var(--ink); }
-.readme .md-list { margin: 0 0 0.8em 1.2em; }
-.readme .md-list li { margin: 0.2em 0; }
-.readme .md-link { color: var(--wine); font-weight: 600; overflow-wrap: anywhere; }
-.readme .md-rule { margin: 1em 0; border: 0; border-top: 1px solid var(--line); }
-.readme .md-image { height: auto; margin: 0.8em 0; border: 1px solid var(--line); }
-
-.readme .inline-code {
-    padding: 0 0.3em;
-    border-radius: 3px;
-    background: rgba(110, 80, 40, 0.12);
-    font-family: ui-monospace, Consolas, monospace;
-    font-size: 0.82em;
-}
-
-.project-nav {
-    display: flex;
-    justify-content: space-between;
-    gap: 1em;
-}
-
-.page--right .project-nav { justify-content: flex-end; }
-
-.project-nav-button {
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--wine);
-    cursor: pointer;
-    font-family: 'Cinzel', serif;
-    font-size: 1em;
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-}
-
-/* Silk ribbon bookmark: returns to the Quest Log */
-.ribbon {
-    position: absolute;
-    top: -6px;
-    left: calc(var(--page-w) * 1.925 - 14px);
-    z-index: 10;
-    width: calc(var(--page-w) * 0.075);
-    min-width: 30px;
-    height: 26%;
-    padding: 1.1em 0 0;
-    border: 0;
-    background: linear-gradient(90deg, #5c1515, #962f2f 45%, #6d1b1b);
-    box-shadow: 2px 3px 6px rgba(0, 0, 0, 0.35);
-    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 90%, 0 100%);
-    color: #f3dfb0;
-    cursor: pointer;
-    font-family: 'Cinzel', serif;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.2em;
-    text-transform: uppercase;
-    writing-mode: vertical-rl;
-    transition: height 0.2s ease;
-}
-
-.ribbon:hover { height: 29%; }
-.is-single .ribbon { left: auto; right: 4px; min-width: 26px; }
-.is-single .page--project .page-inner { padding-right: 36px; }
-
-/* ---------- Riffle pages ---------- */
-
-/* Faint lines of text so the riffle reads as real pages flying past. */
-.leaf--decoy .page {
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
-}
-
-.leaf--decoy .page--blank::after {
-    content: '';
-    position: absolute;
-    inset: 12% 12% 10%;
-    background: repeating-linear-gradient(transparent 0 14px, rgba(74, 54, 32, 0.16) 14px 16px, transparent 16px 26px);
-    -webkit-mask-image: linear-gradient(90deg, #000 70%, transparent);
-    mask-image: linear-gradient(90deg, #000 70%, transparent);
 }
 
 /* ---------- Load error ---------- */
@@ -1189,11 +1075,10 @@ body.is-ready .book-stage { opacity: 1; }
 
 .awaits-ink .page-body { visibility: hidden; }
 
-.is-inking .page-body > :not(.title-page):not(.contents):not(.project-intro),
+.is-inking .page-body > :not(.title-page):not(.contents):not(.colophon),
 .is-inking .title-page > *,
 .is-inking .contents > *,
-.is-inking .project-intro > *,
-.readme.is-inking > * {
+.is-inking .colophon > * {
     animation: ink-reveal 0.9s cubic-bezier(0.3, 0.6, 0.3, 1) both;
     animation-delay: calc(var(--n, 0) * 120ms);
 }
@@ -1412,30 +1297,6 @@ body.is-ready .book-stage { opacity: 1; }
     color: var(--gold-dim);
 }
 
-/* Landing on a project: the title flashes gold, the emblem glows. Nothing is hidden first. */
-.project-layer.is-arriving .project-title { animation: gold-flash 1.8s 0.05s both; }
-.project-layer.is-arriving .project-emblem { animation: emblem-glow 1.8s both; }
-
-@keyframes emblem-glow {
-    0% { filter: drop-shadow(0 0 10px rgba(230, 200, 118, 0.95)); color: var(--gold); }
-    100% { filter: none; }
-}
-
-/* The ribbon appears once the pages have landed. */
-.project-layer.is-riffling .ribbon { opacity: 0; }
-.ribbon { transition: height 0.2s ease, opacity 0.4s ease; }
-
-@keyframes gold-flash {
-    0% { color: var(--gold-bright); text-shadow: 0 0 14px rgba(230, 200, 118, 0.95); }
-    100% { color: var(--leather-dark); text-shadow: none; }
-}
-
-/* Long READMEs fade at the bottom while there is more to read. */
-.page-body--scroll.has-more {
-    -webkit-mask-image: linear-gradient(to bottom, #000 84%, transparent);
-    mask-image: linear-gradient(to bottom, #000 84%, transparent);
-}
-
 /* ---------- The Journey: an inked trail and candle milestones ---------- */
 
 .milestone {
@@ -1635,8 +1496,6 @@ body.is-ready .book-stage { opacity: 1; }
 
 .project-tech { margin-top: 1.3em; }
 
-.project-tech:not([hidden]) { animation: ink-reveal 0.9s cubic-bezier(0.3, 0.6, 0.3, 1) both; }
-
 .tech-chips {
     display: flex;
     flex-wrap: wrap;
@@ -1660,7 +1519,7 @@ body.is-ready .book-stage { opacity: 1; }
    ===================================================================== */
 
 /* While a paper leaf turns it is split into hinged strips (.flap, nested), so the page curls.
-   Sizes, clipping, joint angles and shading (--shade-a → --shade-b across each strip) come
+   Sizes, clipping, joint angles and shading (a .shade overlay per face and strip) come
    from book.js. Strips overlap by 1px so no seam shows where they meet. */
 .flap {
     position: absolute;
@@ -1691,57 +1550,14 @@ body.is-ready .book-stage { opacity: 1; }
     height: 100%;
 }
 
-/* Shading follows each strip's angle; front faces run spine → edge left to right,
-   back faces right to left. */
-.leaf.is-bending > .face::after,
-.flap-face::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: 5;
-    pointer-events: none;
-    opacity: 1;
-    background: linear-gradient(to right, rgba(25, 15, 4, var(--shade-a, 0)), rgba(25, 15, 4, var(--shade-b, 0)));
-}
-
-.leaf.is-bending > .face--back::after,
-.flap-face--back::after {
-    background: linear-gradient(to left, rgba(25, 15, 4, var(--shade-a, 0)), rgba(25, 15, 4, var(--shade-b, 0)));
-}
-
-@supports (opacity: calc(sin(90deg))) {
-    .is-spread .leaf.is-bending > .face::after { opacity: 1; }
-}
-
-/* Riffle: the page that stays put until it's covered. */
-.riffle-snapshot {
-    position: absolute;
-    top: 0;
-    z-index: 990;
-    width: var(--page-w);
-    height: var(--page-h);
-    pointer-events: none;
-}
-
-.riffle-snapshot--left { left: calc(50% - var(--page-w)); }
-.riffle-snapshot--right { left: 50%; }
-.is-single .riffle-snapshot--right { left: 0; }
-
-/* Phones: a riffle page that has flown past simply leaves. */
-.is-single .leaf--decoy .face--back { visibility: hidden; }
-
 /* Copies of pages (bending flap, riffle pages, snapshots) must look exactly like the page
    they copy: never replay ink, fades or glows. */
-.flap *,
-.leaf--decoy *,
-.riffle-snapshot * {
+.flap * {
     animation: none !important;
     transition: none !important;
 }
 
-.flap .footprint,
-.leaf--decoy .footprint,
-.riffle-snapshot .footprint { opacity: 0.5; }
+.flap .footprint { opacity: 0.5; }
 
 /* =====================================================================
    Quests as chapters of the book
@@ -1751,16 +1567,6 @@ body.is-ready .book-stage { opacity: 1; }
 .quest-header .project-emblem { width: 3em; height: 3em; margin-bottom: 0.3em; }
 
 .page--quest .project-title { font-size: 1.45em; }
-
-.quest-nav {
-    font-family: 'Cinzel', serif;
-    font-size: 0.75em;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-}
-
-.quest-nav a { text-decoration: none; border-bottom: 1px dotted var(--gold-dim); }
 
 .quest-divider .tailpiece { margin-top: 0.2em; }
 
@@ -1797,3 +1603,195 @@ body.is-ready .book-stage { opacity: 1; }
 }
 
 .quest .quest-context { margin: -0.2em 0 0.35em; }
+
+/* Pages and the book receive focus after keyboard turns; the page itself shows where you are. */
+.page-body:focus,
+.book:focus { outline: none; }
+
+/* One-time keyboard hint (first Tab press). */
+.key-hint {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    z-index: 4;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3em;
+    max-width: calc(100vw - 32px);
+    padding: 0.45em 1em;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: linear-gradient(var(--parchment), var(--parchment-deep));
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    color: var(--ink);
+    font-family: 'Cinzel', serif;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, 8px);
+    transition: opacity 0.4s ease, transform 0.4s ease;
+}
+
+.key-hint.is-shown {
+    opacity: 1;
+    transform: translate(-50%, 0);
+}
+
+.key-hint kbd {
+    min-width: 1.7em;
+    padding: 0.05em 0.4em;
+    border: 1px solid var(--gold-dim);
+    border-radius: 4px;
+    background: rgba(255, 250, 230, 0.7);
+    font-family: inherit;
+    font-size: 0.95em;
+    text-align: center;
+}
+
+.key-hint .dot { margin: 0 0.4em; }
+
+/* =====================================================================
+   Thumb index: half-moon tabs seen through holes cut in the pages
+   ===================================================================== */
+
+/* --notch (the tab height) is set by book.js, which also cuts the holes to match. */
+.book-stage { --r: calc(var(--notch) / 2); }
+
+.thumb-cuts {
+    --edge-w: 4px;
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+}
+
+.thumb-tab,
+.thumb-hole {
+    position: absolute;
+    top: calc(var(--page-h) * 0.08 + var(--i) * (var(--notch) + 10px) - var(--top-shift, 0px));
+    display: grid;
+    place-items: center;
+    width: calc(var(--r) + var(--edge-w, 0px));
+    height: var(--notch);
+    padding: 0;
+    border: 0;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+/* The tab: a coloured half-moon printed at the sheet's edge, with its numeral. */
+.thumb-tab {
+    background: radial-gradient(circle at var(--edge) 50%, var(--tab-color) 0 52%, color-mix(in srgb, var(--tab-color) 72%, black) 100%);
+    color: #ecd08a;
+    font-family: 'Cinzel', serif;
+    font-size: clamp(9px, calc(var(--notch) * 0.3), 12px);
+    font-weight: 700;
+    line-height: 1;
+    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+    transition: filter 0.25s ease;
+}
+
+.thumb-tab--0 { --tab-color: #6e1717; }
+.thumb-tab--1 { --tab-color: #23345e; }
+.thumb-tab--2 { --tab-color: #2f4a2d; }
+.thumb-tab--3 { --tab-color: #7a5a1c; }
+.thumb-tab--4 { --tab-color: #3e2650; }
+.thumb-tab--5 { --tab-color: #224b4b; }
+
+/* The hole itself is see-through (the paper is clipped); the button only catches the click,
+   and its outer shadow is the cut edge of the paper around the hole. */
+.thumb-hole { background: transparent; }
+
+.thumb-tab.is-right,
+.thumb-hole.is-right {
+    --edge: 100%;
+    right: calc(-1 * var(--edge-w, 0px));
+    border-radius: var(--notch) 0 0 var(--notch);
+}
+
+.thumb-tab.is-left,
+.thumb-hole.is-left {
+    --edge: 0%;
+    left: calc(-1 * var(--edge-w, 0px));
+    border-radius: 0 var(--notch) var(--notch) 0;
+}
+
+.thumb-tab.is-right { box-shadow: inset 2px 0 4px rgba(0, 0, 0, 0.45); }
+.thumb-tab.is-left { box-shadow: inset -2px 0 4px rgba(0, 0, 0, 0.45); }
+.thumb-hole.is-right { box-shadow: -1px 0 0 rgba(110, 80, 35, 0.6), -2px 0 4px rgba(50, 30, 8, 0.3); }
+.thumb-hole.is-left { box-shadow: 1px 0 0 rgba(110, 80, 35, 0.6), 2px 0 4px rgba(50, 30, 8, 0.3); }
+
+/* Phones: no holes, so the hollow is painted with its cut rim. */
+.is-single .thumb-tab.is-right { box-shadow: inset 3px 0 5px rgba(0, 0, 0, 0.55), -1px 0 0 rgba(110, 80, 35, 0.55), -2px 0 3px rgba(60, 38, 12, 0.25); }
+.is-single .thumb-tab.is-left { --edge-w: 0px; box-shadow: inset -3px 0 5px rgba(0, 0, 0, 0.55), 1px 0 0 rgba(110, 80, 35, 0.55), 2px 0 3px rgba(60, 38, 12, 0.25); }
+
+.thumb-numeral { transform: translateX(var(--nudge, 0)); }
+.thumb-tab.is-right .thumb-numeral { --nudge: calc(var(--edge-w, 0px) / -2 + 2px); }
+.thumb-tab.is-left .thumb-numeral { --nudge: calc(var(--edge-w, 0px) / 2 - 2px); }
+
+/* Tabs deep in the book, on the page-edge blocks (seen through the holes). A block sticks out
+   past the pages by its thickness (--stack-left/right), so its tabs widen by that much: every
+   tab's curve starts at the same place, and they reach the block's outermost edge. The blocks
+   start 3px lower than the pages. */
+.stack .thumb-tab { --top-shift: 3px; }
+.stack .thumb-tab[hidden] { display: none; }
+.stack--right .thumb-tab { width: calc(var(--r) + var(--stack-right, 0px)); }
+.stack--left .thumb-tab { width: calc(var(--r) + var(--stack-left, 0px)); }
+.stack--right .thumb-tab .thumb-numeral { --nudge: calc(var(--stack-right, 0px) / -2 + 2px); }
+.stack--left .thumb-tab .thumb-numeral { --nudge: calc(var(--stack-left, 0px) / 2 - 2px); }
+
+.thumb-tab:not(.is-here):hover,
+.thumb-tab:focus-visible { filter: brightness(1.25) drop-shadow(0 0 4px rgba(230, 200, 118, 0.6)); }
+/* Hovering a hole lights its cut edge (only the curve: the shadow is pushed inward, so the
+   straight outer side never shows a line). */
+.thumb-hole.is-right:hover,
+.thumb-hole.is-right:focus-visible { box-shadow: -1px 0 0 rgba(230, 200, 118, 0.95), -3px 0 6px rgba(230, 200, 118, 0.55); }
+.thumb-hole.is-left:hover,
+.thumb-hole.is-left:focus-visible { box-shadow: 1px 0 0 rgba(230, 200, 118, 0.95), 3px 0 6px rgba(230, 200, 118, 0.55); }
+.thumb-hole:focus-visible { outline: none; }
+
+/* On a chapter's own first page its tab is where you are: no click, a brighter numeral. */
+.thumb-tab.is-here {
+    cursor: default;
+    pointer-events: none;
+}
+
+.thumb-tab.is-here .thumb-numeral { color: #fff1c4; text-shadow: 0 0 6px rgba(240, 205, 120, 0.75), 0 1px 1px rgba(0, 0, 0, 0.6); }
+
+/* Hovering a hole or tab names its chapter (mouse only). */
+.thumb-tab::after,
+.thumb-hole::after {
+    content: attr(data-title);
+    position: absolute;
+    top: 50%;
+    padding: 0.35em 0.8em;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: linear-gradient(var(--parchment), var(--parchment-deep));
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    color: var(--ink);
+    font-family: 'Cinzel', serif;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-shadow: none;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-50%);
+    transition: opacity 0.2s ease;
+}
+
+.thumb-tab.is-right::after,
+.thumb-hole.is-right::after { right: calc(100% + 8px); }
+.thumb-tab.is-left::after,
+.thumb-hole.is-left::after { left: calc(100% + 8px); }
+
+@media (hover: hover) and (pointer: fine) {
+    .thumb-tab:not(.is-here):hover::after,
+    .thumb-hole:hover::after { opacity: 1; }
+}
+

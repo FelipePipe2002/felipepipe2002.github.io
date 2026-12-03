@@ -280,8 +280,6 @@
 
     function questChapter(project, index, list, readmeText) {
         const total = list.length;
-        const previous = list[index - 1];
-        const next = list[index + 1];
         const readme = typeof readmeText === 'string'
             ? readmeBlocks(readmeText, project.basePath)
             : { blocks: [{ html: '<p class="quest-status">This scroll is sealed for now. Please try again later.</p>' }], technologies: [] };
@@ -291,10 +289,6 @@
             { label: 'Repository', url: safeUrl(project.repoUrl) }
         ].filter(item => item.url).map(item =>
             `<a href="${esc(item.url)}"${linkAttributes(item.url)}>${item.label} &#8599;</a>`).join('');
-        const nav = [
-            previous ? `<a href="#project/${esc(previous.id)}" data-goto-chapter="project/${esc(previous.id)}">&larr; Previous quest</a>` : '',
-            next ? `<a href="#project/${esc(next.id)}" data-goto-chapter="project/${esc(next.id)}">Next quest &rarr;</a>` : ''
-        ].filter(Boolean).join('<span class="dot" aria-hidden="true">&middot;</span>');
 
         const intro = [
             illuminated(project.description),
@@ -302,7 +296,6 @@
             readme.technologies.length
                 ? `<div class="project-tech"><h3>Spell components</h3><ul class="tech-chips">${readme.technologies.map(name => `<li>${esc(name)}</li>`).join('')}</ul></div>`
                 : '',
-            nav ? `<p class="quest-nav">${nav}</p>` : '',
             `<div class="quest-divider" aria-hidden="true">${art.tailpiece()}</div>`
         ].filter(Boolean);
 

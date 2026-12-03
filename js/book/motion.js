@@ -77,7 +77,7 @@
 
         await wait(600);
         sparks(layer, tip.x, tip.y, { count: 22, spread: 110 });
-        incantation(layer, tip.x, tip.y - 26, word);
+        if (word) incantation(layer, tip.x, tip.y - 26, word);
         await flick.finished.catch(() => null);
 
         wandEl.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 450, delay: 150, fill: 'forwards' })
@@ -134,7 +134,7 @@
     function inkPage(page) {
         if (!page || !page.classList.contains('awaits-ink')) return;
         const body = page.querySelector('.page-body');
-        const container = body?.querySelector(':scope > .title-page, :scope > .contents, :scope > .project-intro, :scope > .colophon') || body;
+        const container = body?.querySelector(':scope > .title-page, :scope > .contents, :scope > .colophon') || body;
         Array.from(container?.children || []).forEach((child, n) => child.style.setProperty('--n', n));
         page.classList.remove('awaits-ink');
         page.classList.add('is-inking');
@@ -170,8 +170,9 @@
                 if (frame) return;
                 frame = requestAnimationFrame(() => {
                     frame = null;
-                    root.style.setProperty('--mx', ((event.clientX / window.innerWidth) * 2 - 1).toFixed(3));
-                    root.style.setProperty('--my', ((event.clientY / window.innerHeight) * 2 - 1).toFixed(3));
+                    // Only the backdrop uses these, so only the backdrop gets them.
+                    backdrop.style.setProperty('--mx', ((event.clientX / window.innerWidth) * 2 - 1).toFixed(2));
+                    backdrop.style.setProperty('--my', ((event.clientY / window.innerHeight) * 2 - 1).toFixed(2));
                 });
             }, { passive: true });
         }
@@ -181,10 +182,17 @@
     // Warm light that follows the pointer over the pages (desktop only).
     function bindCandlelight(book) {
         if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+        let frame = null;
         book.addEventListener('pointermove', event => {
-            const rect = book.getBoundingClientRect();
-            book.style.setProperty('--cx', `${event.clientX - rect.left}px`);
-            book.style.setProperty('--cy', `${event.clientY - rect.top}px`);
+            if (frame) return;
+            frame = requestAnimationFrame(() => {
+                frame = null;
+                const light = book.querySelector('.candlelight');
+                if (!light) return;
+                const rect = book.getBoundingClientRect();
+                light.style.setProperty('--cx', `${Math.round(event.clientX - rect.left)}px`);
+                light.style.setProperty('--cy', `${Math.round(event.clientY - rect.top)}px`);
+            });
         }, { passive: true });
     }
 

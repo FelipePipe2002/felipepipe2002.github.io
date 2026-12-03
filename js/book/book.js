@@ -32,11 +32,34 @@
     const STRIPS = { spread: 4, single: 3, jump: 2 };
     const JOINT_WEIGHTS = { 2: [1], 3: [0.4, 0.6], 4: [0.22, 0.33, 0.45] };
 
+    // Scrolling: every WHEEL_PAGE px of scroll turns one page (one mouse-wheel notch);
+    // less than that lifts the page a little as a hint and lets it fall back.
+    const WHEEL_PAGE = 100;
+    const WHEEL_IDLE_MS = 280;      // a gesture ends after this long without wheel events
+    const WHEEL_MAX_PAGES = 3;      // one gesture (incl. trackpad momentum) turns at most this many
+    const WHEEL_HINT_LIFT = 0.16;   // how far (of a full turn) the page lifts just before turning
+
     const STACK_MAX = 8; // px of page edges visible beside the open book
     // A small doodle in the margin of each chapter's first page.
     const DOODLES = { about: 'quill', skills: 'potion', notes: 'candle', journey: 'compass', contact: 'stars' };
 
     const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+    // Style writes that change nothing still make the browser recheck styles, so every
+    // per-frame write goes through these and is skipped when the value is the same.
+    function setStyle(element, property, value) {
+        const cache = element._styles || (element._styles = {});
+        if (cache[property] === value) return;
+        cache[property] = value;
+        element.style[property] = value;
+    }
+
+    function setVar(element, name, value) {
+        const cache = element._styles || (element._styles = {});
+        if (cache[name] === value) return;
+        cache[name] = value;
+        element.style.setProperty(name, value);
+    }
     const easeInOutCubic = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
     const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
 
@@ -52,10 +75,10 @@
             this.pending = null;      // one queued target while a turn is running
             this.frame = null;
             this.drag = null;
-            this.wheel = { last: 0, magnitude: 0, total: 0, armed: true };
+            this.wheel = { direction: 0, amount: 0, pages: 0, hint: null, timer: null };
+            this.flightDirection = null; // direction of a running (non-interactive) turn
             this.readmes = {};
             this.casting = false;      // a wand spell is playing
-            this.focusAfterLanding = null;
         }
 
         async start() {
@@ -69,7 +92,7 @@
             this.stage = this.root.querySelector('.book-stage');
             this.bookEl = this.root.querySelector('.book');
             this.spellLayer = this.root.querySelector('.spell-layer');
-            motion.createBackdrop(this.root);
+            this.backdrop = motion.createBackdrop(this.root);
             motion.bindCandlelight(this.bookEl);
             // Pages ink in the first time they are opened (not after a resize rebuild).
             this.inkEnabled = !util.prefersReducedMotion();
@@ -135,6 +158,8 @@
             this.stage.style.setProperty('--page-w', `${layout.pageW}px`);
             this.stage.style.setProperty('--page-h', `${layout.pageH}px`);
             this.stage.style.setProperty('--board', `${spread ? BOARD_OVERHANG : 0}px`);
+            this.notch = Math.round(clamp(layout.pageH * 0.058, 30, 42));
+            this.stage.style.setProperty('--notch', `${this.notch}px`);
 
             // Content pages, measured at the current page size.
             this.chapters = content.buildChapters(this.profile, this.projects, this.readmes);
@@ -151,6 +176,11 @@
                 { kind: 'colophon', html: content.colophon(this.profile) }
             ];
 
+            // The thumb index: where each main chapter starts.
+            this.indexChapters = this.chapters.filter(chapter => !chapter.quest)
+                .map((chapter, i) => ({ ...chapter, i, start: this.pages.findIndex(page => page.chapterId === chapter.id) }))
+                .filter(chapter => chapter.start !== -1);
+
             // Leaves.
             const leaves = [];
             if (spread) {
@@ -158,7 +188,9 @@
                 for (let i = 0; i < this.pages.length; i += 2) {
                     leaves.push({
                         front: this.pageFace(i, 'right'),
-                        back: i + 1 < this.pages.length ? this.pageFace(i + 1, 'left') : this.blankFace('left')
+                        frontHoles: this.holeRows(i, 'right'),
+                        back: i + 1 < this.pages.length ? this.pageFace(i + 1, 'left') : this.blankFace(this.pages.length, 'left'),
+                        backHoles: this.holeRows(i + 1, 'left')
                     });
                 }
                 leaves.push({ board: true, front: content.endpaper(), back: content.backCover() });
@@ -171,17 +203,28 @@
 
             this.bookEl.innerHTML = leaves.map((leaf, j) => `
                 <div class="leaf${leaf.board ? ' leaf--board' : ''}" data-leaf="${j}">
-                    <div class="face face--front">${leaf.front}</div>
-                    ${leaf.back ? `<div class="face face--back">${leaf.back}</div>` : ''}
+                    <div class="face face--front"${this.holesAttr(leaf.frontHoles, 'right')}>${leaf.front}<span class="shade" aria-hidden="true"${this.holeClip(leaf.frontHoles, 'right')}></span></div>
+                    ${leaf.back ? `<div class="face face--back"${this.holesAttr(leaf.backHoles, 'left')}>${leaf.back}<span class="shade" aria-hidden="true"${this.holeClip(leaf.backHoles, 'left')}></span></div>` : ''}
                 </div>`).join('') + `
-                <div class="stack stack--left" aria-hidden="true"></div>
-                <div class="stack stack--right" aria-hidden="true"></div>
+                <div class="stack stack--left" aria-hidden="true">${spread ? this.stackTabs('left') : ''}</div>
+                <div class="stack stack--right" aria-hidden="true">${spread ? this.stackTabs('right') : ''}</div>
                 <div class="turn-shadow turn-shadow--left" aria-hidden="true"></div>
                 <div class="turn-shadow turn-shadow--right" aria-hidden="true"></div>
                 <div class="opening-glow" aria-hidden="true"></div>
                 <div class="candlelight" aria-hidden="true"></div>`;
             this.leafEls = Array.from(this.bookEl.querySelectorAll('.leaf'));
             this.overlays = Array.from(this.bookEl.querySelectorAll('.turn-shadow, .opening-glow'));
+            // Elements that read per-frame values get them directly (not the whole book).
+            this.fx = {
+                clasp: this.bookEl.querySelector('.clasp'),
+                glow: [this.bookEl.querySelector('.opening-glow'), this.stage.querySelector('.dust')],
+                shadeLeft: this.bookEl.querySelector('.turn-shadow--left'),
+                shadeRight: this.bookEl.querySelector('.turn-shadow--right'),
+                stackLeft: this.bookEl.querySelector('.stack--left'),
+                stackRight: this.bookEl.querySelector('.stack--right')
+            };
+            this.stackTabEls = Array.from(this.bookEl.querySelectorAll('.stack .thumb-tab'));
+            this.stackKey = null;
 
             this.spread = clamp(this.spread, 0, this.maxProgress);
             this.resetAngles();
@@ -206,7 +249,7 @@
             const ink = this.inkEnabled ? ' awaits-ink' : '';
 
             return `
-                <div class="page page--${page.kind}${page.quest ? ' page--quest' : ''} page--${side}${ink}" data-page-index="${index}">
+                <div class="page page--${page.kind}${page.quest ? ' page--quest' : ''} page--${side}${ink}" data-page-index="${index}"${page.chapterId ? ` data-chapter="${esc(page.chapterId)}"` : ''}${this.holeClip(this.holeRows(index, side), side)}>
                     ${margin}
                     <div class="page-inner">
                         <div class="page-running">${esc(running)}</div>
@@ -214,11 +257,103 @@
                         <div class="page-folio">${isChapter ? page.folio : ''}</div>
                     </div>
                     ${corners}
-                </div>`;
+                </div>${this.thumbCuts(index, side)}`;
         }
 
-        blankFace(side) {
-            return `<div class="page page--blank page--${side}"><div class="page-inner"></div></div>`;
+        blankFace(index, side) {
+            return `<div class="page page--blank page--${side}"${this.holeClip(this.holeRows(index, side), side)}><div class="page-inner"></div></div>${this.thumbCuts(index, side)}`;
+        }
+
+        // Thumb index: like old dictionaries, each main chapter has a half-moon tab on one sheet
+        // (both sides), and every other sheet has a hole cut at that height, so you see down
+        // through the pages to it: from the right while it's ahead, from the left once it's
+        // behind. The tab's sheet is the right-hand page of the spread where the chapter opens
+        // (even when its title is on the left page), so a tab on the right always means "this
+        // spread", and one seen through a hole means "turn further". Holes are real (the paper
+        // is clipped, see holeClip), so they turn and bend with it. Tabs deeper than the sheets on
+        // show are drawn on the page-edge block beneath (stackTabs). Each chapter keeps its
+        // own height (--i). Phones (one page at a time) keep it simple: painted hollows,
+        // ahead on the right edge and behind on the left.
+        leafOfPage(index) {
+            return 1 + Math.floor(index / 2);
+        }
+
+        tabLeaf(chapter) {
+            return this.progressForPage(chapter.start);
+        }
+
+        // What a face shows for each chapter: its tab, a hole, or plain paper.
+        thumbRows(index, side) {
+            if (side === 'single') {
+                return this.indexChapters.map(chapter => ({ chapter, kind: 'tab', edge: chapter.start >= index ? 'right' : 'left' }));
+            }
+            const leaf = this.leafOfPage(index);
+            return this.indexChapters.map(chapter => {
+                const at = this.tabLeaf(chapter);
+                if (at === leaf) return { chapter, kind: 'tab', edge: side };
+                if (side === 'right' ? at > leaf : at < leaf) return { chapter, kind: 'hole', edge: side };
+                return null;
+            }).filter(Boolean);
+        }
+
+        thumbButton(chapter, edge, { hole = false, here = false } = {}) {
+            return `<button type="button" class="${hole ? 'thumb-hole' : `thumb-tab thumb-tab--${chapter.i}`} is-${edge}${here ? ' is-here' : ''}" data-tab="${chapter.id}" data-title="${esc(chapter.title)}" style="--i:${chapter.i}"${
+                here ? ' tabindex="-1" aria-current="page"' : ''} aria-label="Chapter ${chapter.numeral}: ${esc(chapter.title)}">${hole ? '' : `<span class="thumb-numeral" aria-hidden="true">${chapter.numeral}</span>`}</button>`;
+        }
+
+        thumbCuts(index, side) {
+            const cuts = this.thumbRows(index, side).map(({ chapter, kind, edge }) =>
+                this.thumbButton(chapter, edge, { hole: kind === 'hole', here: kind === 'tab' && (side === 'single' ? chapter.start === index : side === 'right') })).join('');
+            return cuts ? `<div class="thumb-cuts">${cuts}</div>` : '';
+        }
+
+        // Holes are cut with a clip-path on the paper (and on its shading), so the page-edge
+        // lines and the drop shadow around it stay, but not over a hole. `dx` shifts the holes
+        // for a bending strip, whose copy of the page is offset.
+        holeRows(index, side) {
+            if (side === 'single') return [];
+            return this.thumbRows(index, side).filter(row => row.kind === 'hole').map(row => row.chapter.i);
+        }
+
+        holesAttr(rows, side) {
+            return rows && rows.length ? ` data-holes="${rows.join(',')}" data-side="${side}"` : '';
+        }
+
+        holeClip(rows, side, dx = 0) {
+            if (!rows || !rows.length) return '';
+            const { pageW: w, pageH: h } = this.layout;
+            const n = this.notch;
+            const r = n / 2;
+            const pad = 80;
+            const f = value => Math.round(value * 100) / 100;
+            let d = `M${f(dx - pad)} ${-pad}H${f(dx + w + pad)}V${f(h + pad)}H${f(dx - pad)}Z`;
+            rows.forEach(i => {
+                const cx = (side === 'right' ? w : 0) + dx;
+                const cy = h * 0.08 + i * (n + 10) + r;
+                d += `M${f(cx - r)} ${f(cy)}a${f(r)} ${f(r)} 0 1 0 ${f(2 * r)} 0a${f(r)} ${f(r)} 0 1 0 ${f(-2 * r)} 0Z`;
+            });
+            return ` style="clip-path:path(evenodd,'${d}')"`;
+        }
+
+        // Tabs deep in the book, seen through the holes: drawn on the page-edge block.
+        stackTabs(side) {
+            return this.indexChapters.map(chapter => this.thumbButton(chapter, side).replace('<button ', '<button tabindex="-1" ')).join('');
+        }
+
+        // The page-edge blocks show the tabs that no sheet on show carries: the sheets drawn are
+        // the open spread's (and, while turning, the target's) plus one beneath on each side.
+        updateStackTabs() {
+            if (!this.stackTabEls.length) return;
+            const to = this.flightTarget ?? this.spread;
+            const lo = Math.min(this.spread, to);
+            const hi = Math.max(this.spread, to);
+            const key = `${lo}:${hi}`;
+            if (key === this.stackKey) return;
+            this.stackKey = key;
+            this.stackTabEls.forEach(tab => {
+                const at = this.tabLeaf(this.indexChapters.find(chapter => chapter.id === tab.dataset.tab));
+                tab.hidden = tab.classList.contains('is-right') ? at < hi + 2 : at > lo - 2;
+            });
         }
 
         // ---------- turning: state ----------
@@ -275,13 +410,43 @@
         }
 
         // One page forward or back. During a turn, at most one more page is queued.
+        // One page forward or back. Pressing again during a turn stacks another page: in the
+        // same direction it starts turning right away (like thumbing through); otherwise it waits.
         turn(direction) {
-            if (this.flightTarget !== null) {
-                const next = clamp(this.flightTarget + direction, 0, this.maxProgress);
-                this.pending = next === this.flightTarget ? null : next;
+            if (this.flightTarget === null) {
+                this.goTo(this.spread + direction);
                 return;
             }
-            this.goTo(this.spread + direction);
+            const next = clamp((this.pending ?? this.flightTarget) + direction, 0, this.maxProgress);
+            if (this.pending === null && this.flightDirection === direction && next !== this.flightTarget) {
+                this.addTurningLeaf(direction);
+                return;
+            }
+            this.pending = next === this.flightTarget ? null : next;
+        }
+
+        addTurningLeaf(direction) {
+            const leaf = direction > 0 ? this.flightTarget : this.flightTarget - 1;
+            if (this.flights.has(leaf)) return;
+            const target = this.flightTarget + direction;
+            const board = this.isBoard(leaf);
+            this.prepareTurn([leaf], target);
+            this.flights.set(leaf, {
+                fromAngle: this.angles[leaf],
+                toAngle: direction > 0 ? -180 : 0,
+                fromLocal: 0,
+                toLocal: 1,
+                local: 0,
+                start: performance.now(),
+                delay: 0,
+                duration: board ? BOARD_TURN_MS : PAGE_TURN_MS * 0.85,
+                ease: easeInOutCubic,
+                bend: board ? 0 : direction * BEND[this.bendMode],
+                bendAngle: 0
+            });
+            if (!board) this.addFlap(this.leafEls[leaf], STRIPS[this.bendMode]);
+            this.flightTarget = target;
+            this.requestTick();
         }
 
         startFlight(target) {
@@ -294,6 +459,7 @@
             const now = performance.now();
 
             this.flightTarget = target;
+            this.flightDirection = direction;
             this.prepareTurn(leaves, target);
             leaves.forEach((j, i) => {
                 const board = this.isBoard(j);
@@ -358,13 +524,10 @@
             this.flights.clear();
             const landed = this.flightTarget ?? this.spread;
             this.flightTarget = null;
+            this.flightDirection = null;
             this.spread = landed;
             this.render();
             this.onSpreadChange();
-            if (this.focusAfterLanding && this.pending === null) {
-                this.root.querySelector(`.leaf [data-project-id="${CSS.escape(this.focusAfterLanding)}"]`)?.focus({ preventScroll: true });
-                this.focusAfterLanding = null;
-            }
             if (this.pending !== null) {
                 const next = this.pending;
                 this.pending = null;
@@ -378,8 +541,10 @@
             this.flights.forEach((_, j) => this.removeFlap(this.leafEls[j]));
             this.flights.clear();
             this.flightTarget = null;
+            this.flightDirection = null;
             this.pending = null;
             this.drag = null;
+            this.wheel.hint = null;
         }
 
         // ---------- turning: bending paper ----------
@@ -404,10 +569,14 @@
                 flap.style.width = k === 1 ? `${share * 100}%` : '100%';
                 const frontShift = `calc(var(--page-w) * ${(-k * share).toFixed(4)} + 1px)`;
                 const backShift = `calc(var(--page-w) * ${(-(strips - 1 - k) * share).toFixed(4)} + 1px)`;
-                flap.innerHTML = `<div class="flap-face flap-face--front"><div class="flap-clip" style="left:${frontShift}">${front.innerHTML}</div></div>${
-                    back ? `<div class="flap-face flap-face--back"><div class="flap-clip" style="left:${backShift}">${back.innerHTML}</div></div>` : ''}`;
+                // The strip's shading gets the page's holes, shifted like the copy of the page.
+                const shadeClip = (face, part) => face.dataset.holes
+                    ? this.holeClip(face.dataset.holes.split(',').map(Number), face.dataset.side, this.layout.pageW * -part * share + 1) : '';
+                flap.innerHTML = `<div class="flap-face flap-face--front"><div class="flap-clip" style="left:${frontShift}">${front.innerHTML}</div><span class="shade" aria-hidden="true"${shadeClip(front, k)}></span></div>${
+                    back ? `<div class="flap-face flap-face--back"><div class="flap-clip" style="left:${backShift}">${back.innerHTML}</div><span class="shade" aria-hidden="true"${shadeClip(back, strips - 1 - k)}></span></div>` : ''}`;
                 parent.appendChild(flap);
                 this.cleanCopy(flap, [front, back]);
+                flap.shades = Array.from(flap.querySelectorAll(':scope > .flap-face > .shade'));
                 flaps.push(flap);
                 parent = flap;
             }
@@ -424,6 +593,7 @@
             leaf.flaps[0]?.remove();
             leaf.flaps = null;
             leaf.querySelectorAll(':scope > .face').forEach(face => { face.style.clipPath = ''; });
+            (leaf.shades || []).forEach(shade => setStyle(shade, 'background', ''));
             leaf.classList.remove('is-bending');
         }
 
@@ -435,29 +605,29 @@
             const angles = [angle];
             flaps.forEach((flap, k) => {
                 const joint = bend * weights[k];
-                flap.style.transform = `rotateY(${joint.toFixed(2)}deg)`;
+                setStyle(flap, 'transform', `rotateY(${joint.toFixed(2)}deg)`);
                 angles.push(angles[k] + joint);
             });
             const dark = angles.map(a => 0.5 * (1 - Math.abs(Math.cos(a * Math.PI / 180))));
             const at = i => (i <= 0 ? dark[0] : i >= dark.length ? dark[dark.length - 1] : (dark[i - 1] + dark[i]) / 2);
-            const strips = [leaf, ...flaps];
-            strips.forEach((strip, i) => {
-                strip.style.setProperty('--shade-a', at(i).toFixed(3));
-                strip.style.setProperty('--shade-b', at(i + 1).toFixed(3));
+            // Shading lives on small empty overlay elements, so updating it every frame
+            // never makes the browser recheck the page text underneath.
+            [leaf.shades, ...flaps.map(flap => flap.shades)].forEach((shades, i) => {
+                const a = at(i).toFixed(3);
+                const b = at(i + 1).toFixed(3);
+                shades.forEach(shade => {
+                    const toward = shade.parentElement.matches('.face--back, .flap-face--back') ? 'left' : 'right';
+                    setStyle(shade, 'background', `linear-gradient(to ${toward}, rgba(25, 15, 4, ${a}), rgba(25, 15, 4, ${b}))`);
+                    setStyle(shade, 'opacity', '1');
+                });
             });
         }
 
         // Copies of pages must look exactly like the originals (same scroll, no replayed ink)
         // and must not be found or focused as real pages.
-        cleanCopy(copy, originals, side = null) {
+        cleanCopy(copy, originals) {
             copy.querySelectorAll('.awaits-ink, .is-inking').forEach(el => el.classList.remove('awaits-ink', 'is-inking'));
-            if (side) {
-                // A page copied onto the other side of a leaf is mirrored like a real page would be.
-                copy.querySelectorAll(':scope > .page').forEach(page => {
-                    page.classList.remove('page--left', 'page--right', 'page--single');
-                    page.classList.add(`page--${side}`);
-                });
-            }
+            copy.querySelectorAll('.flap-clip > .shade').forEach(el => el.remove());
             copy.querySelectorAll('[data-page-index]').forEach(el => el.removeAttribute('data-page-index'));
             copy.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
             const originalScrollers = originals.filter(Boolean).flatMap(el => Array.from(el.querySelectorAll('.page-body--scroll')));
@@ -475,6 +645,7 @@
             let shadeRight = 0;
             let shadeLeft = 0;
 
+            this.updateStackTabs();
             this.leafEls.forEach((leaf, j) => {
                 const angle = this.angles[j];
                 const turned = clamp(-angle / 180, 0, 1);
@@ -483,13 +654,26 @@
                 p += turned;
 
                 // Lift first (toward the reader), then rotate, so the page never leaves the spine.
-                leaf.style.transform = `${lift ? `translateZ(${(lift * LIFT).toFixed(1)}px) ` : ''}rotateY(${angle.toFixed(2)}deg)`;
+                setStyle(leaf, 'transform', `${lift ? `translateZ(${(lift * LIFT).toFixed(1)}px) ` : ''}rotateY(${angle.toFixed(2)}deg)`);
                 // Right-hand leaves: lower index on top. Left-hand: higher index on top. Turning leaves above both.
-                leaf.style.zIndex = (angle > -90 ? count - j : count + j) + (flight ? count * 2 : 0);
+                // (Doubled, so the page-edge blocks can sit between the boards and the paper.)
+                setStyle(leaf, 'zIndex', String(2 * (angle > -90 ? count - j : count + j) + (flight ? count * 4 : 0)));
                 // Only leaves near the open spread (or turning) are drawn; boards always are.
                 const near = Math.abs(j - this.spread) <= 1 || (this.flightTarget !== null && Math.abs(j - this.flightTarget) <= 1);
-                leaf.style.visibility = flight || near || leaf.classList.contains('leaf--board') ? '' : 'hidden';
-                leaf.style.setProperty('--turn', turned.toFixed(3));
+                setStyle(leaf, 'visibility', flight || near || leaf.classList.contains('leaf--board') ? '' : 'hidden');
+                // The side facing away is hidden, so it can't be clicked or focused through the page
+                // in front (a turned right page's corner and hollows sit over the left page's).
+                const away = angle < -90;
+                if (leaf.away !== away) {
+                    leaf.away = away;
+                    leaf.classList.toggle('is-turned', away);
+                }
+                // A board darkens as it lifts; bending paper is shaded per strip in bendStrips().
+                if (!leaf.shades) leaf.shades = Array.from(leaf.querySelectorAll(':scope > .face > .shade'));
+                if (!leaf.flaps) {
+                    const shade = flight && mode === 'spread' ? (Math.sin(turned * Math.PI) * 0.7).toFixed(3) : '0';
+                    leaf.shades.forEach(element => setStyle(element, 'opacity', shade));
+                }
 
                 if (flight) {
                     if (leaf.flaps) this.bendStrips(leaf, angle, flight.bendAngle);
@@ -504,33 +688,47 @@
             const open = clamp(-this.angles[0] / 180, 0, 1);
             const closing = mode === 'spread' ? clamp(-this.angles[count - 1] / 180, 0, 1) : 0;
             const shift = mode === 'spread' ? (closing - (1 - open)) * pageW / 2 : 0;
-            this.bookEl.style.transform = `translateX(${shift.toFixed(1)}px)`;
-            this.stage.style.setProperty('--open', open.toFixed(3));
+            setStyle(this.bookEl, 'transform', `translateX(${shift.toFixed(1)}px)`);
+            const { fx } = this;
+            if (fx.clasp) setVar(fx.clasp, '--open', open.toFixed(3));
 
             // Light from inside while the cover opens; shadow cast by a turning page.
             const reduced = util.prefersReducedMotion();
-            this.stage.style.setProperty('--glow', (reduced ? 0 : Math.sin(open * Math.PI)).toFixed(3));
-            this.bookEl.style.setProperty('--shade-right', shadeRight.toFixed(3));
-            this.bookEl.style.setProperty('--shade-left', shadeLeft.toFixed(3));
-            this.overlays.forEach(overlay => { overlay.style.zIndex = count * 2; });
+            const glow = (reduced ? 0 : Math.sin(open * Math.PI)).toFixed(3);
+            fx.glow.forEach(element => element && setVar(element, '--glow', glow));
+            setVar(fx.shadeRight, '--shade-right', shadeRight.toFixed(3));
+            setVar(fx.shadeLeft, '--shade-left', shadeLeft.toFixed(3));
+            this.overlays.forEach(overlay => setStyle(overlay, 'zIndex', String(count * 4)));
+            // Page-edge blocks: above the boards (so the tabs on them show through the holes),
+            // below every paper leaf on their side.
+            setStyle(fx.stackRight, 'zIndex', mode === 'spread' ? '3' : '1');
+            setStyle(fx.stackLeft, 'zIndex', String(2 * count + 1));
 
             // Page edges: the read pages pile up on the left, the rest on the right.
             const read = clamp((p - 1) / Math.max(1, this.maxProgress - 2), 0, 1);
-            this.bookEl.style.setProperty('--stack-left', `${(read * STACK_MAX).toFixed(1)}px`);
-            this.bookEl.style.setProperty('--stack-right', `${((1 - read) * STACK_MAX).toFixed(1)}px`);
+            setVar(fx.stackLeft, '--stack-left', `${(read * STACK_MAX).toFixed(1)}px`);
+            setVar(fx.stackRight, '--stack-right', `${((1 - read) * STACK_MAX).toFixed(1)}px`);
             // A stack only shows on a side that actually holds pages.
-            this.bookEl.style.setProperty('--stack-left-on', p >= 0.999 ? '1' : '0');
-            this.bookEl.style.setProperty('--stack-right-on', mode === 'single' || p <= this.maxProgress - 0.999 ? '1' : '0');
-            this.root.style.setProperty('--p', p.toFixed(3));
+            // (It sits above the boards, so it shows only while a paper leaf lies flat on top of it.)
+            setVar(fx.stackLeft, '--stack-left-on', mode === 'spread' && p >= 1.999 ? '1' : '0');
+            setVar(fx.stackRight, '--stack-right-on', mode === 'single' || p <= this.maxProgress - 1.999 ? '1' : '0');
+            // The backdrop drifts with reading progress (only the backdrop reads this).
+            if (this.backdrop) setVar(this.backdrop, '--p', p.toFixed(2));
         }
 
         onSpreadChange() {
+            if (this.keyboardTurn && this.flightTarget === null && this.pending === null) {
+                this.keyboardTurn = false;
+                this.focusSpread();
+            }
             // Before the first routing the URL still holds the requested chapter.
             if (!this.routed) return;
-            const chapterPage = this.visiblePages(this.spread)
-                .map(index => this.pages[index])
-                .reverse()
-                .find(page => page && page.kind === 'chapter');
+            const visible = this.visiblePages(this.spread).map(index => this.pages[index]).filter(page => page && page.kind === 'chapter');
+            // Keep the URL's chapter while it is still on the open spread (e.g. a quest that
+            // shares a spread with the end of the Quest Log); otherwise use the right-hand page.
+            const current = decodeURIComponent(location.hash.slice(1));
+            if (visible.some(page => page.chapterId === current)) return;
+            const chapterPage = visible[visible.length - 1];
             const hash = chapterPage ? `#${chapterPage.chapterId}` : '';
             if (decodeURIComponent(location.hash) !== hash) {
                 history.replaceState(history.state, '', hash || location.pathname + location.search);
@@ -578,33 +776,110 @@
 
         // Scrolling is an intent: one deliberate wheel or trackpad gesture turns one page.
         // Trackpad momentum (a stream of shrinking events) doesn't turn more pages.
+        // Scrolling turns pages by amount: every WHEEL_PAGE px is one page (stacking), and a
+        // smaller scroll lifts the page a little as a hint, falling back if you stop short.
         handleWheel(event) {
+            this.keyboardTurn = false;
             if (event.ctrlKey) return; // pinch-zoom on trackpads
             const scroller = event.target.closest?.('.page-body--scroll');
             if (scroller && this.canScroll(scroller, event.deltaY)) return; // let a long page scroll
             event.preventDefault();
 
-            const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1;
+            const unit = event.deltaMode === 1 ? 33 : event.deltaMode === 2 ? window.innerHeight : 1;
             const delta = (Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX) * unit;
-            const magnitude = Math.abs(delta);
-            const now = performance.now();
-            const gap = now - this.wheel.last;
-            const newGesture = gap > 200
-                || magnitude > this.wheel.magnitude * 1.8 + 6 // a new swipe, not decaying momentum
-                || (magnitude >= 50 && gap > 45); // separate mouse-wheel notches (trackpads send every ~16 ms)
-            if (newGesture) {
-                this.wheel.armed = true;
-                this.wheel.total = 0;
-            }
-            this.wheel.last = now;
-            this.wheel.magnitude = magnitude;
-            if (!this.wheel.armed) return;
+            if (!delta) return;
+            const direction = Math.sign(delta);
+            const wheel = this.wheel;
 
-            this.wheel.total += delta;
-            if (Math.abs(this.wheel.total) >= 24) {
-                this.wheel.armed = false;
-                this.turn(Math.sign(this.wheel.total));
+            clearTimeout(wheel.timer);
+            wheel.timer = setTimeout(() => this.endWheelGesture(), WHEEL_IDLE_MS);
+            if (wheel.direction !== direction) {
+                this.dropWheelHint();
+                Object.assign(wheel, { direction, amount: 0, pages: 0 });
             }
+            if (wheel.pages >= WHEEL_MAX_PAGES) return; // momentum can't run away
+
+            wheel.amount += Math.abs(delta);
+            while (wheel.amount >= WHEEL_PAGE && wheel.pages < WHEEL_MAX_PAGES) {
+                wheel.amount -= WHEEL_PAGE;
+                wheel.pages++;
+                if (wheel.hint !== null) this.commitWheelHint(direction);
+                else this.turn(direction);
+            }
+            if (wheel.pages >= WHEEL_MAX_PAGES) wheel.amount = 0;
+            this.liftWheelHint(direction, wheel.amount / WHEEL_PAGE);
+        }
+
+        // The page lifts in proportion to how far the scroll got toward turning it.
+        liftWheelHint(direction, fraction) {
+            const wheel = this.wheel;
+            if (fraction <= 0 || util.prefersReducedMotion()) return;
+            if (wheel.hint === null) {
+                if (this.flightTarget !== null) return; // a page is already turning
+                const target = this.spread + direction;
+                if (target < 0 || target > this.maxProgress) return;
+                const leaf = direction > 0 ? this.spread : this.spread - 1;
+                const board = this.isBoard(leaf);
+                this.flightTarget = target;
+                this.prepareTurn([leaf], target);
+                this.flights.set(leaf, {
+                    interactive: true,
+                    fromAngle: this.angles[leaf],
+                    toAngle: direction > 0 ? -180 : 0,
+                    fromLocal: 0,
+                    toLocal: 1,
+                    local: 0,
+                    start: 0,
+                    delay: 0,
+                    duration: 1,
+                    ease: easeOutCubic,
+                    bend: board ? 0 : direction * BEND[this.bendMode],
+                    bendAngle: 0
+                });
+                if (!board) this.addFlap(this.leafEls[leaf], STRIPS[this.bendMode]);
+                wheel.hint = leaf;
+                this.requestTick();
+            }
+            const flight = this.flights.get(wheel.hint);
+            if (flight && flight.interactive) flight.local = clamp(fraction, 0, 1) * WHEEL_HINT_LIFT;
+        }
+
+        // Enough scroll: the lifted page carries on and turns.
+        commitWheelHint(direction) {
+            const flight = this.flights.get(this.wheel.hint);
+            this.wheel.hint = null;
+            if (!flight) return;
+            flight.interactive = false;
+            flight.fromLocal = flight.local;
+            flight.toLocal = 1;
+            flight.start = performance.now();
+            flight.duration = PAGE_TURN_MS * (1 - flight.local * 0.6);
+            flight.ease = easeOutCubic;
+            this.flightDirection = direction;
+            this.requestTick();
+        }
+
+        // Not enough scroll: the lifted page falls back.
+        dropWheelHint() {
+            const flight = this.flights.get(this.wheel.hint);
+            this.wheel.hint = null;
+            if (!flight) return false;
+            flight.interactive = false;
+            flight.fromLocal = flight.local;
+            flight.toLocal = 0;
+            flight.start = performance.now();
+            flight.duration = 260;
+            flight.ease = easeOutCubic;
+            this.flightTarget = this.spread;
+            this.requestTick();
+            return true;
+        }
+
+        endWheelGesture() {
+            const wheel = this.wheel;
+            const fellBack = this.dropWheelHint();
+            if (fellBack && wheel.pages === 0) this.showHint('scroll');
+            Object.assign(wheel, { direction: 0, amount: 0, pages: 0 });
         }
 
         canScroll(element, deltaY) {
@@ -614,6 +889,7 @@
         }
 
         dragStart(event) {
+            this.keyboardTurn = false;
             if (event.pointerType === 'mouse' || !event.isPrimary || this.flightTarget !== null) return;
             if (event.target.closest('a, button, .page-body--scroll')) return;
             this.drag = { id: event.pointerId, x: event.clientX, y: event.clientY, axis: null, direction: 0, leaf: -1, samples: [] };
@@ -691,11 +967,7 @@
 
         handleKey(event) {
             if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
-            if (event.key === 'Escape' && this.currentQuest()) {
-                event.preventDefault();
-                this.returnToQuestLog();
-                return;
-            }
+            if (event.key === 'Tab') this.showHint('keys');
             const onControl = event.target.closest('button, a, input, textarea');
             const keys = {
                 ArrowRight: 1, ArrowDown: 1, PageDown: 1, ' ': onControl ? 0 : 1,
@@ -703,28 +975,69 @@
             };
             if (keys[event.key]) {
                 event.preventDefault();
+                this.keyboardTurn = true;
                 this.turn(keys[event.key]);
             } else if (event.key === 'Home' || event.key === 'End') {
                 event.preventDefault();
+                this.keyboardTurn = true;
                 this.goTo(event.key === 'Home' ? 0 : this.maxProgress);
             }
         }
 
-        handleClick(event) {
-            const target = event.target.closest('[data-project-id], [data-turn], [data-goto-chapter], [data-action]');
+        // After a keyboard turn, focus moves to the new page so reading continues there
+        // (focus would otherwise stay on a page that has turned out of sight).
+        focusSpread() {
+            const index = this.visiblePages(this.spread)[0];
+            const target = index === undefined ? this.bookEl : this.pageEl(index)?.querySelector('.page-body');
             if (!target) return;
+            target.tabIndex = -1;
+            target.focus({ preventScroll: true });
+        }
 
-            if (target.dataset.projectId) {
+        // One-time notes: the keyboard controls (first Tab press) and how far to scroll
+        // (the first time a small scroll lifts a page and lets it fall back).
+        showHint(kind) {
+            const HINTS = {
+                keys: '<kbd>&larr;</kbd><kbd>&rarr;</kbd> turn pages (press again to turn more)<span class="dot" aria-hidden="true">&middot;</span><kbd>Home</kbd><kbd>End</kbd> covers',
+                scroll: 'Scroll a little further to turn the page &mdash; each notch turns one'
+            };
+            this.hintsShown = this.hintsShown || {};
+            if (this.hintsShown[kind]) return;
+            this.hintsShown[kind] = true;
+            try {
+                if (localStorage.getItem(`grimoire-hint-${kind}`)) return;
+                localStorage.setItem(`grimoire-hint-${kind}`, '1');
+            } catch (error) { /* storage unavailable: show it this time only */ }
+            this.stage.querySelector('.key-hint')?.remove();
+            const hint = document.createElement('div');
+            hint.className = 'key-hint';
+            hint.setAttribute('role', 'status');
+            hint.innerHTML = HINTS[kind];
+            this.stage.appendChild(hint);
+            requestAnimationFrame(() => hint.classList.add('is-shown'));
+            setTimeout(() => {
+                hint.classList.remove('is-shown');
+                setTimeout(() => hint.remove(), 600);
+            }, 6500);
+        }
+
+        handleClick(event) {
+            this.keyboardTurn = false;
+            const target = event.target.closest('[data-project-id], [data-turn], [data-goto-chapter], [data-tab], [data-action]');
+            if (!target) return;
+            const chapterId = target.dataset.tab || target.dataset.gotoChapter;
+            if (chapterId) {
+                event.preventDefault();
+                // The link names where we're going, so the URL follows it (even on a shared spread).
+                this.castTo(target, this.progressForChapter(chapterId), { hash: `#${chapterId}` });
+            } else if (target.dataset.projectId) {
                 this.openQuest(target.dataset.projectId, target);
             } else if (target.dataset.turn) {
                 this.turn(target.dataset.turn === 'next' ? 1 : -1);
-            } else if (target.dataset.gotoChapter) {
-                event.preventDefault();
-                this.goTo(this.progressForChapter(target.dataset.gotoChapter));
             } else {
                 const action = target.dataset.action;
                 if (action === 'open') this.unbuckle(target);
-                else if (action === 'restart') this.goTo(0);
+                else if (action === 'restart') this.castTo(target, 0);
                 else if (action === 'send-raven') this.sendRaven(target);
                 else if (action === 'retry-projects') this.retryProjects();
             }
@@ -758,50 +1071,48 @@
 
         // ---------- quests ----------
 
-        // The quest showing on the open spread (right page first), if any.
-        currentQuest() {
-            if (this.flightTarget !== null) return null;
-            const page = this.visiblePages(this.spread).map(index => this.pages[index]).reverse().find(p => p && p.quest);
-            return page ? page.chapterId.slice('project/'.length) : null;
-        }
-
-        // The spread whose Quest Log page lists this quest's card.
-        cardSpread(projectId) {
-            const index = this.pages.findIndex(page => page.chapterId === 'projects' && page.html.includes(`data-project-id="${projectId}"`));
-            return index === -1 ? this.progressForChapter('projects') : this.progressForPage(index);
-        }
-
-        // "View project": the seal cracks, the wand flicks, and the book turns to the quest.
-        async openQuest(projectId, origin) {
-            const target = this.progressForChapter(`project/${projectId}`);
+        // Every control that jumps somewhere (contents, thumb index, View project, the clasp,
+        // the colophon links) does it the same way: the wand touches it, says "Aperio", and the
+        // book turns there. `hash` (replaced, or pushed with `push`) names the destination.
+        async castTo(origin, target, { hash = null, push = false, seal = false, before = null } = {}) {
             if (target === null || this.casting) return;
             if (!util.prefersReducedMotion() && origin) {
                 this.casting = true;
-                await motion.breakSeal(origin);
-                await motion.castSpell(this.spellLayer, origin, 'Aperio');
+                if (seal) await motion.breakSeal(origin);
+                // The wand comes from whichever side has room.
+                const rect = origin.getBoundingClientRect();
+                const mirror = rect.left + rect.width / 2 > window.innerWidth * 0.62;
+                await motion.castSpell(this.spellLayer, origin, 'Aperio', { mirror });
                 this.casting = false;
             }
-            // A history entry, so the browser's Back button returns to the Quest Log.
-            history.pushState(null, '', `#project/${encodeURIComponent(projectId)}`);
+            if (before) await before();
+            if (hash) {
+                if (push) history.pushState(null, '', hash);
+                else history.replaceState(history.state, '', hash);
+            }
             this.goTo(target);
-            if (origin) setTimeout(() => motion.mendSeal(origin), 1600);
         }
 
-        // Esc on a quest: back to the Quest Log page that lists it (the browser's Back does too).
-        returnToQuestLog() {
-            const projectId = this.currentQuest();
-            if (!projectId || this.casting) return;
-            this.focusAfterLanding = projectId;
-            this.goTo(this.cardSpread(projectId));
+        // ---------- quests ----------
+
+        // "View project": the seal cracks, the wand flicks, and the book turns to the quest
+        // (a history entry, so the browser's Back button returns to the Quest Log).
+        async openQuest(projectId, origin) {
+            await this.castTo(origin, this.progressForChapter(`project/${projectId}`), {
+                hash: `#project/${encodeURIComponent(projectId)}`, push: true, seal: true
+            });
+            if (origin) setTimeout(() => motion.mendSeal(origin), 1600);
         }
 
         // The clasp lifts off before the cover swings open.
         async unbuckle(clasp) {
-            if (!util.prefersReducedMotion()) {
-                clasp.classList.add('is-unbuckling');
-                await motion.wait(260);
-            }
-            this.goTo(1);
+            await this.castTo(clasp, 1, {
+                before: async () => {
+                    if (util.prefersReducedMotion()) return;
+                    clasp.classList.add('is-unbuckling');
+                    await motion.wait(260);
+                }
+            });
             setTimeout(() => clasp.classList.remove('is-unbuckling'), 1200);
         }
 
