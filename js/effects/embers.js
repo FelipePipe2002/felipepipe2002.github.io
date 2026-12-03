@@ -2,7 +2,7 @@
 (function () {
     'use strict';
 
-    const EMBER_COUNT = 7;
+    const EMBER_COUNT = 4; // a calm background leaves the frame time to the turning pages
 
     function createEmbers(container) {
         for (let i = 0; i < EMBER_COUNT; i++) {

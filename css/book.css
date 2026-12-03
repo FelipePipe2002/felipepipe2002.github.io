@@ -906,10 +906,10 @@ body.is-ready .book-stage { opacity: 1; }
     left: var(--x);
     top: var(--y);
     width: calc(26px * var(--s));
-    opacity: calc(0.35 + var(--s) * 0.4);
-    filter: blur(calc((1 - var(--s)) * 1.8px));
+    /* (Depth by opacity, not blur: a blur filter on a floating candle is redrawn every frame.) */
+    opacity: calc(0.2 + var(--s) * 0.55);
     translate: calc(var(--mx, 0) * 14px * var(--d)) calc(var(--my, 0) * 10px * var(--d) + var(--p, 0) * -14px * var(--d));
-    animation: candle-bob calc(5s + var(--d) * 2.5s) ease-in-out infinite;
+    animation: candle-bob calc(7s + var(--d) * 3s) ease-in-out infinite;
 }
 
 @keyframes candle-bob {
@@ -937,11 +937,11 @@ body.is-ready .book-stage { opacity: 1; }
     to { opacity: 0.55; }
 }
 
-/* Distant candles are blurred: a flickering flame inside would make the blur redraw every
-   frame, so only the near ones flicker (all of them still float). */
-.float-candle.is-far .candle-flame,
-.float-candle.is-far .candle-glow { animation: none; }
-.float-candle.is-far .candle-glow { opacity: 0.42; }
+/* The floating candles' flames hold still (a flickering SVG flame repaints every frame,
+   which costs the turning pages their frames); the candles still float. */
+.float-candle .candle-flame,
+.float-candle .candle-glow { animation: none; }
+.float-candle .candle-glow { opacity: 0.45; }
 
 /* ---------- Opening: light from inside and dust motes ---------- */
 
@@ -982,6 +982,10 @@ body.is-ready .book-stage { opacity: 1; }
     box-shadow: 0 0 6px rgba(255, 210, 130, 0.85);
     animation: mote-float 6s ease-in-out var(--t) infinite;
 }
+
+/* The motes only float while the book's opening light is on (book.js sets .is-glowing). */
+.dust:not(.is-glowing) { visibility: hidden; }
+.dust:not(.is-glowing) .mote { animation: none; }
 
 @keyframes mote-float {
     0% { transform: translate(0, 0); opacity: 0; }

@@ -156,12 +156,12 @@
         const backdrop = document.createElement('div');
         backdrop.className = 'backdrop';
         backdrop.setAttribute('aria-hidden', 'true');
-        const twinkles = Array.from({ length: 22 }, (_, i) =>
+        const twinkles = Array.from({ length: 12 }, (_, i) =>
             `<span class="twinkle" style="--x:${(i * 37 + 11) % 100}%;--y:${(i * 53 + 7) % 60}%;--t:${(i % 7) * 0.7}s;--s:${1 + (i % 3)}px"></span>`).join('');
         backdrop.innerHTML = `
             ${twinkles}
             ${art.constellation()}
-            ${CANDLES.map(c => `<div class="float-candle${c.s < 0.9 ? ' is-far' : ''}" style="--x:${c.x}%;--y:${c.y}%;--s:${c.s};--d:${c.d}">${art.candle('candle')}</div>`).join('')}`;
+            ${CANDLES.map(c => `<div class="float-candle" style="--x:${c.x}%;--y:${c.y}%;--s:${c.s};--d:${c.d}">${art.candle('candle')}</div>`).join('')}`;
         root.prepend(backdrop);
 
         if (window.matchMedia('(hover: hover)').matches) {
