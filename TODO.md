@@ -10,7 +10,7 @@ Completed work is in the git history; this file only lists what's still open.
 - [ ] **The raven:** don't change the raven (the crest drawing and the Send a Raven flight) until Felipe says what to do with it. A professional crest illustration is an option once decided.
 
 ## Polish (Phase 3)
-- [ ] **Low-end phones:** turns now cost far less (at 4× CPU slowdown: style work 7.5 s → 2.1 s, slow frames 55 → 12), but check on a real mid-range phone; if it still struggles, pause the backdrop (candles, stars, footprints, embers) while a page turns.
+- [ ] **Low-end phones and big screens:** turns no longer repaint anything per frame, and the idle book paints nothing; check on a real mid-range phone and on a 4K/high-DPI desktop. If a phone still struggles, pause the backdrop (candles, stars, footprints, embers) while a page turns.
 - [ ] **Screen readers:** only the open spread is reachable and nothing announces a turn. Add a polite announcement ("Page 7, Quest Log") and check the reading order with a screen reader.
 - [ ] **Phones:** the single-page turn swings the page away with no back side. Consider a lighter paper peel that still feels like turning.
 - [ ] **Reading position:** with no scrollbar, a small page marker could show how far through the book you are.

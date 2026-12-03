@@ -100,6 +100,33 @@ body.is-ready .book-stage { opacity: 1; }
 
 .face--front > .shade { background: linear-gradient(to left, rgba(20, 12, 4, 0.05), rgba(20, 12, 4, 0.5)); }
 .face--back > .shade { background: linear-gradient(to right, rgba(20, 12, 4, 0.05), rgba(20, 12, 4, 0.5)); }
+.leaf--board .shade { will-change: opacity; }
+
+/* A bending page's strips are shaded by a flat tint plus a ramp. book.js changes only their
+   opacity (and flips the ramp), which the GPU does without redrawing the page. */
+.is-bending .shade { background: none; }
+
+.is-bending .shade::before,
+.is-bending .shade::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    will-change: opacity, transform;
+}
+
+.is-bending .shade::before { background: rgb(25, 15, 4); opacity: var(--flat, 0); }
+
+.is-bending .shade::after {
+    background: linear-gradient(to right, rgba(25, 15, 4, 0), rgb(25, 15, 4));
+    opacity: var(--ramp, 0);
+    transform: scaleX(var(--flip, 1));
+}
+
+/* Nothing animates where it can't be seen: leaves away from the open spread and the side of a
+   leaf facing away (e.g. the cover's foil and clasp once the book is open). */
+.leaf.is-off *,
+.leaf.is-turned > .face--front *,
+.leaf:not(.is-turned) > .face--back * { animation-play-state: paused !important; }
 
 /* ---------- Covers ---------- */
 
@@ -345,6 +372,10 @@ body.is-ready .book-stage { opacity: 1; }
 }
 
 .face--front .endpaper { border-radius: 3px 12px 12px 3px; }
+/* Endpaper shadows lean outward, so they never fall across the spine onto the pages (they'd
+   vanish whenever a page lifts over them). */
+.face--back .endpaper { box-shadow: -16px 30px 34px -18px rgba(0, 0, 0, 0.75); }
+.face--front .endpaper { box-shadow: 16px 30px 34px -18px rgba(0, 0, 0, 0.75); }
 
 .endpaper::before {
     content: '';
@@ -379,17 +410,20 @@ body.is-ready .book-stage { opacity: 1; }
 .page--right,
 .page--single {
     border-radius: 0 4px 4px 0;
-    box-shadow: 1px 0 0 #dccb9e, 2px 1px 0 #c8b585, 3px 1px 0 #dccb9e, 4px 2px 0 #bba776, 0 24px 26px -16px rgba(0, 0, 0, 0.6);
+    /* (The drop shadow leans outward: spilling across the gutter, it would draw a crease that
+       vanishes whenever the other page is on top, e.g. as soon as a page starts turning.) */
+    box-shadow: 1px 0 0 #dccb9e, 2px 1px 0 #c8b585, 3px 1px 0 #dccb9e, 4px 2px 0 #bba776, 12px 24px 26px -16px rgba(0, 0, 0, 0.6);
 }
 
 .page--left {
     border-radius: 4px 0 0 4px;
-    box-shadow: -1px 0 0 #dccb9e, -2px 1px 0 #c8b585, -3px 1px 0 #dccb9e, -4px 2px 0 #bba776, 0 24px 26px -16px rgba(0, 0, 0, 0.6);
+    box-shadow: -1px 0 0 #dccb9e, -2px 1px 0 #c8b585, -3px 1px 0 #dccb9e, -4px 2px 0 #bba776, -12px 24px 26px -16px rgba(0, 0, 0, 0.6);
 }
 
 .page--single { border-radius: 4px; }
 
-/* Shadow of the spine fold */
+/* Shadow of the spine fold, crease included (each page carries its own half, so it looks the
+   same whichever page is on top). */
 .page--right::before,
 .page--left::before {
     content: '';
@@ -401,8 +435,8 @@ body.is-ready .book-stage { opacity: 1; }
     pointer-events: none;
 }
 
-.page--right::before { left: 0; background: linear-gradient(to right, rgba(50, 30, 8, 0.5), rgba(60, 38, 12, 0.18) 22%, rgba(60, 38, 12, 0.06) 55%, transparent); }
-.page--left::before { right: 0; background: linear-gradient(to left, rgba(50, 30, 8, 0.5), rgba(60, 38, 12, 0.18) 22%, rgba(60, 38, 12, 0.06) 55%, transparent); }
+.page--right::before { left: 0; background: linear-gradient(to right, rgba(40, 24, 6, 0.66), rgba(50, 30, 8, 0.44) 8%, rgba(60, 38, 12, 0.18) 24%, rgba(60, 38, 12, 0.06) 55%, transparent); }
+.page--left::before { right: 0; background: linear-gradient(to left, rgba(40, 24, 6, 0.66), rgba(50, 30, 8, 0.44) 8%, rgba(60, 38, 12, 0.18) 24%, rgba(60, 38, 12, 0.06) 55%, transparent); }
 
 .page-inner {
     position: absolute;
@@ -459,16 +493,19 @@ body.is-ready .book-stage { opacity: 1; }
 .block + .block { margin-top: 0.9em; }
 
 /* Page corners curl when hovered and turn the page when clicked (mouse only). */
+/* (They grow with a scale, which the GPU does: growing width and height would re-lay-out and
+   repaint every frame of the hover.) */
 .page-corner {
     position: absolute;
     bottom: 0;
     z-index: 6;
-    width: 0;
-    height: 0;
+    width: 48px;
+    height: 48px;
     padding: 0;
     border: 0;
     cursor: pointer;
-    transition: width 0.25s ease, height 0.25s ease;
+    transform: scale(0);
+    transition: transform 0.25s ease;
 }
 
 .page-corner--next {
@@ -485,8 +522,10 @@ body.is-ready .book-stage { opacity: 1; }
     box-shadow: 3px -3px 6px rgba(40, 25, 8, 0.25);
 }
 
-.page:hover .page-corner { width: 22px; height: 22px; }
-.page .page-corner:hover { width: 48px; height: 48px; }
+.page-corner--next { transform-origin: 100% 100%; }
+.page-corner--prev { transform-origin: 0 100%; }
+.page:hover .page-corner { transform: scale(0.46); }
+.page .page-corner:hover { transform: scale(1); }
 
 @media (hover: none) {
     .page-corner { display: none; }
@@ -852,10 +891,15 @@ body.is-ready .book-stage { opacity: 1; }
 
 .constellation-lines { animation: draw 8s 1.5s ease-in-out forwards; }
 
+/* (The constellation's stars hold still: twinkling SVG shapes behind a glow filter would be
+   redrawn every frame. The free stars around it twinkle.) */
 .constellation-star {
     filter: drop-shadow(0 0 2px #c9d6ff);
-    animation: twinkle 3.6s ease-in-out calc(var(--i) * 0.35s) infinite;
+    opacity: 0.75;
 }
+
+.constellation,
+.float-candle { transition: translate 1.2s cubic-bezier(0.25, 0.6, 0.3, 1); }
 
 .float-candle {
     position: absolute;
@@ -892,6 +936,12 @@ body.is-ready .book-stage { opacity: 1; }
     from { opacity: 0.3; }
     to { opacity: 0.55; }
 }
+
+/* Distant candles are blurred: a flickering flame inside would make the blur redraw every
+   frame, so only the near ones flicker (all of them still float). */
+.float-candle.is-far .candle-flame,
+.float-candle.is-far .candle-glow { animation: none; }
+.float-candle.is-far .candle-glow { opacity: 0.42; }
 
 /* ---------- Opening: light from inside and dust motes ---------- */
 
@@ -949,14 +999,24 @@ body.is-ready .book-stage { opacity: 1; }
     pointer-events: none;
 }
 
+/* The gradient never changes: book.js fades and stretches it (opacity and scale, both done
+   by the GPU), so a turning page's shadow never repaints the page under it. */
 .turn-shadow--right {
     left: 50%;
-    background: linear-gradient(to right, rgba(25, 15, 5, calc(var(--shade-right, 0) * 0.5)), transparent calc(var(--shade-right, 0) * 80%));
+    background: linear-gradient(to right, rgba(25, 15, 5, 0.5), transparent 80%);
+    opacity: var(--shade-right, 0);
+    transform: scaleX(var(--shade-right, 0));
+    transform-origin: left center;
+    will-change: opacity, transform;
 }
 
 .turn-shadow--left {
     left: calc(50% - var(--page-w));
-    background: linear-gradient(to left, rgba(25, 15, 5, calc(var(--shade-left, 0) * 0.5)), transparent calc(var(--shade-left, 0) * 80%));
+    background: linear-gradient(to left, rgba(25, 15, 5, 0.5), transparent 80%);
+    opacity: var(--shade-left, 0);
+    transform: scaleX(var(--shade-left, 0));
+    transform-origin: right center;
+    will-change: opacity, transform;
 }
 
 .is-single .turn-shadow--right { left: 0; }
@@ -970,8 +1030,12 @@ body.is-ready .book-stage { opacity: 1; }
     height: calc(var(--page-h) - 6px);
     pointer-events: none;
     background: repeating-linear-gradient(90deg, #efe3c0 0 1px, #c9b688 1px 2px);
-    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.4);
 }
+
+/* The blocks' shadows lean outward: a block sits above the other side's pages, so a shadow
+   spilling across the spine would darken them, and vanish whenever a page lifts over it. */
+.stack--right { box-shadow: 14px 14px 30px -16px rgba(0, 0, 0, 0.45); }
+.stack--left { box-shadow: -14px 14px 30px -16px rgba(0, 0, 0, 0.45); }
 
 .stack--right {
     left: 50%;
@@ -990,19 +1054,33 @@ body.is-ready .book-stage { opacity: 1; }
 
 /* ---------- Candlelight following the pointer ---------- */
 
+/* The wrapper only clips the glow to the book (no z-index, so the glow still blends with the
+   pages); the glow is a fixed gradient moved with a transform, so following the pointer never
+   repaints anything. */
 .candlelight {
     position: absolute;
     inset: 0;
-    z-index: 950;
-    opacity: 0;
+    overflow: hidden;
     pointer-events: none;
-    background: radial-gradient(circle 240px at var(--cx, 50%) var(--cy, 50%), rgba(255, 190, 105, 0.18), transparent 70%);
+}
+
+.candlelight > span {
+    position: absolute;
+    top: -240px;
+    left: -240px;
+    z-index: 950;
+    width: 480px;
+    height: 480px;
+    opacity: 0;
+    background: radial-gradient(circle 240px at 50% 50%, rgba(255, 190, 105, 0.18), transparent 70%);
     mix-blend-mode: screen;
+    transform: translate(var(--cx, 50%), var(--cy, 50%));
     transition: opacity 0.5s ease;
+    will-change: transform;
 }
 
 @media (hover: hover) and (pointer: fine) {
-    .book:hover .candlelight { opacity: 1; }
+    .book:hover .candlelight > span { opacity: 1; }
 }
 
 /* ---------- Cover details ---------- */
@@ -1794,4 +1872,3 @@ body.is-ready .book-stage { opacity: 1; }
     .thumb-tab:not(.is-here):hover::after,
     .thumb-hole:hover::after { opacity: 1; }
 }
-
