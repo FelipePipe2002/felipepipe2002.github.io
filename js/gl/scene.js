@@ -143,9 +143,12 @@ export async function startScene({ canvas }) {
             book.preload();
         }
         // While the HTML book's leaves move, hide it, but only if this frame can draw them all.
+        // (Not for the first degree and a half of a turn, nor the last: the crisp HTML page
+        // stays on top until the curled copy, which resamples its image a little, really moves.)
         const complete = book.sync();
-        const moving = html.flights.size > 0 || html.flightTarget !== null;
-        html.bookEl.classList.toggle('gl-hidden', moving && complete);
+        let lifted = false;
+        html.flights.forEach((_, j) => { if (html.angles[j] < -1.5 && html.angles[j] > -178.5) lifted = true; });
+        html.bookEl.classList.toggle('gl-hidden', lifted && complete);
         html.bookEl.classList.toggle('gl-covered', html.angles[0] > -179.9 || html.angles[html.leafEls.length - 1] < -0.1);
         if (book.shift !== lastShift) {
             lastShift = book.shift;

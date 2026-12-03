@@ -51,7 +51,34 @@
                 <!-- The two halves of a broken wax seal (split along its crack). -->
                 <clipPath id="grim-seal-left"><path d="M0 0 H22 L20 14 L25 20 L19 28 L23 44 H0 Z"/></clipPath>
                 <clipPath id="grim-seal-right"><path d="M22 0 H44 V44 H23 L19 28 L25 20 L20 14 Z"/></clipPath>
-                <path id="grim-banner-curve" d="M24 228 Q100 246 176 228"/>
+                <path id="grim-banner-curve" d="M46 247 Q120 266 194 247"/>
+                <!-- The crest's colours: a pale sky field, steel, blue mantling, a gold ribbon. -->
+                <linearGradient id="grim-sky" x1="0" y1="0" x2="0.3" y2="1">
+                    <stop offset="0" stop-color="#d9e7f4"/>
+                    <stop offset="0.55" stop-color="#a9c3e2"/>
+                    <stop offset="1" stop-color="#7f9fc8"/>
+                </linearGradient>
+                <linearGradient id="grim-steel" x1="0" y1="0" x2="1" y2="0.4">
+                    <stop offset="0" stop-color="#6e7783"/>
+                    <stop offset="0.35" stop-color="#eef1f4"/>
+                    <stop offset="0.6" stop-color="#a9b1bb"/>
+                    <stop offset="1" stop-color="#4c535c"/>
+                </linearGradient>
+                <linearGradient id="grim-mantle" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#2f5ba8"/>
+                    <stop offset="0.6" stop-color="#1c3a7a"/>
+                    <stop offset="1" stop-color="#0f2252"/>
+                </linearGradient>
+                <linearGradient id="grim-banner" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#f3d27a"/>
+                    <stop offset="0.5" stop-color="#d7a83f"/>
+                    <stop offset="1" stop-color="#9a7121"/>
+                </linearGradient>
+                <clipPath id="grim-shield-clip"><path d="M66 78 H174 V138 C174 178 150 204 120 218 C90 204 66 178 66 138 Z"/></clipPath>
+                <linearGradient id="grim-raven" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="#2a3142"/>
+                    <stop offset="1" stop-color="#0b0d14"/>
+                </linearGradient>
             </defs>
         </svg>`;
 
@@ -73,48 +100,144 @@
         return `${d}Z`;
     }
 
-    // ---------- Crest: a raven displayed (wings raised), head in profile, on a blue shield ----------
+    // ---------- Crest (our own): a raven perched on a branch with its wings raised, on a pale
+    // sky shield edged in silver; a steel helm with a twisted blue and silver wreath and a plume
+    // above it, blue mantling curling down both sides, and a gold ribbon with the motto. ----------
 
-    const RAVEN_LEFT_WING = 'M92 101 C80 90 62 74 43 49 C46 58 45 63 40 67 C48 69 49 74 44 80 C52 81 53 86 49 92 C57 93 59 97 56 103 C64 103 67 107 65 113 C73 112 77 116 77 121 C83 118 88 120 92 125 Z';
-    const RAVEN_FEATHER_LINES = 'M86 108 L51 71 M87 113 L55 86 M89 118 L61 100 M90 121 L69 111';
-    const RAVEN_HEAD = 'M111 76 C111 66 104 60 96 60 C90 60 86 64 85 68 C78 70 70 74 63 80.5 C70 81.5 78 83.5 86 86 C89 90 94 92 100 92 C107 92 111 85 111 76 Z';
-    const RAVEN_BODY = 'M89 86 L83 95 L89 94 L83 104 L90 102 L86 112 C87 126 92 140 100 152 C108 140 114 126 114 110 C114 100 112 93 109 86 Z';
-    const RAVEN_TAIL = 'M94 146 L87 176 L100 185 L113 176 L106 146 Z';
+    const SHIELD = 'M66 78 H174 V138 C174 178 150 204 120 218 C90 204 66 178 66 138 Z'; // (also #grim-shield-clip in DEFS)
+
+    // A mantling leaf: a band along a curve that ends in a curl, tapering as it goes. Returns
+    // its outline and a narrower stripe along one side (the lighter lining showing).
+    function leaf([p0, p1, p2, p3], { width = 14, curl = 10, turns = 1.1, spin = 1 } = {}) {
+        const pts = [];
+        const bez = (t, k) => (1 - t) ** 3 * p0[k] + 3 * (1 - t) ** 2 * t * p1[k] + 3 * (1 - t) * t ** 2 * p2[k] + t ** 3 * p3[k];
+        for (let i = 0; i <= 30; i++) pts.push([bez(i / 30, 0), bez(i / 30, 1)]);
+        // The curl carries on from the curve's last direction, turning `spin` way and tightening.
+        const [ax, ay] = pts[pts.length - 2];
+        let heading = Math.atan2(p3[1] - ay, p3[0] - ax);
+        let [x, y] = p3;
+        const steps = 26;
+        const total = turns * Math.PI * 2;
+        for (let i = 1; i <= steps; i++) {
+            const r = curl * (1 - (i / steps) * 0.75);
+            const d = total / steps;
+            heading += spin * d;
+            x += Math.cos(heading) * r * d;
+            y += Math.sin(heading) * r * d;
+            pts.push([x, y]);
+        }
+        const n = pts.length;
+        const left = [];
+        const right = [];
+        const lining = [];
+        pts.forEach((pt, i) => {
+            const a = pts[Math.max(0, i - 1)];
+            const b = pts[Math.min(n - 1, i + 1)];
+            let nx = -(b[1] - a[1]);
+            let ny = b[0] - a[0];
+            const len = Math.hypot(nx, ny) || 1;
+            nx /= len;
+            ny /= len;
+            const t = i / (n - 1);
+            const w = width * (0.55 + 0.45 * Math.sin(Math.min(1, t * 1.6) * Math.PI * 0.9)) * (1 - t * 0.85);
+            left.push([pt[0] + nx * w / 2, pt[1] + ny * w / 2]);
+            right.push([pt[0] - nx * w / 2, pt[1] - ny * w / 2]);
+            lining.push([pt[0] + nx * w * 0.18, pt[1] + ny * w * 0.18]);
+        });
+        const f = q => `${q[0].toFixed(1)} ${q[1].toFixed(1)}`;
+        return {
+            outline: `M${left.map(f).join('L')}L${right.reverse().map(f).join('L')}Z`,
+            // (The lining shows from a third of the way along, where the leaf turns over.)
+            lining: `M${left.slice(Math.round(n * 0.3)).map(f).join('L')}L${lining.slice(Math.round(n * 0.3)).reverse().map(f).join('L')}Z`
+        };
+    }
+    // The left side's leaves (the right side is their mirror), from the back to the front.
+    const MANTLE = [
+        leaf([[110, 46], [84, 24], [44, 28], [32, 60]], { width: 26, curl: 9, turns: 1.15, spin: -1 }),
+        leaf([[88, 70], [56, 62], [26, 82], [28, 112]], { width: 25, curl: 8.5, turns: 1.1, spin: -1 }),
+        leaf([[76, 102], [46, 108], [26, 134], [38, 160]], { width: 23, curl: 8, turns: 1.1, spin: -1 }),
+        leaf([[74, 138], [52, 152], [44, 178], [60, 198]], { width: 20, curl: 7, turns: 1.05, spin: -1 }),
+        leaf([[100, 58], [80, 50], [60, 58], [54, 80]], { width: 15, curl: 6, turns: 1, spin: -1 })
+    ];
+    // Behind the leaves, the cloth they're cut from.
+    const MANTLE_BACK = 'M108 44 C84 36 56 42 44 62 C34 80 36 100 40 120 C40 140 44 160 54 178 C60 190 66 198 72 200 L80 170 C70 150 66 128 66 110 C66 92 72 76 84 66 C92 58 100 54 108 54 Z';
+    const HELM = 'M100 72 C97 46 105 30 120 28 C135 30 143 46 140 72 Z';
+    const HELM_GORGET = 'M94 76 C104 67 136 67 146 76 L142 83 H98 Z';
+    const HELM_GRILLE = 'M104 46 C112 42 128 42 136 46 M108 50 V66 M114 49 V67 M120 49 V67 M126 49 V67 M132 50 V66';
+    // The raven, facing left: head, body and tail in one shape; the raised far wing behind it,
+    // the near wing folded on its side.
+    const RAVEN = 'M74 110 Q82 102 92 102 C96 96 106 95 112 100 C116 104 118 110 119 114 C130 120 141 130 148 142 L168 175 L181 182 L170 185 L176 195 L163 189 L160 197 L151 184 C141 177 128 172 116 163 C106 155 99 143 97 131 C95 123 91 119 87 117 L74 111 Z';
+    const RAVEN_WING = 'M121 124 C125 106 139 90 155 80 L170 69 L167 83 L182 76 L174 92 L190 91 L177 104 L191 110 L174 116 L183 126 L165 126 L169 137 L152 133 C145 138 136 140 128 138 Z';
+    const RAVEN_FOLD = 'M112 126 C124 124 138 132 146 146 C152 156 152 166 146 172 C138 162 126 152 116 144 C110 138 108 130 112 126 Z';
+    const RAVEN_FEATHERS = 'M138 104 L170 81 M143 111 L176 96 M146 118 L180 108 M147 125 L175 121 M146 131 L163 131';
+    const RAVEN_FOLD_LINES = 'M118 140 C128 146 138 156 144 168 M124 136 C134 142 142 152 147 162 M130 132 C138 138 144 146 148 154';
+    const RAVEN_SCALLOPS = 'M116 134 Q121 138 126 134 M120 141 Q125 145 130 141 M126 148 Q131 152 136 148';
+    const BRANCH = 'M34 196 C80 180 140 178 204 194';
 
     function crest({ motto = 'SAPIENTIA · LUX', className = 'crest' } = {}) {
-        return svg('0 0 200 252', className, `
-            <path d="M30 28 H170 V114 C170 171 134 203 100 221 C66 203 30 171 30 114 Z" fill="url(#grim-field)"/>
-            <g filter="url(#grim-worn)">
-                <path d="M30 28 H170 V114 C170 171 134 203 100 221 C66 203 30 171 30 114 Z" fill="none" stroke="url(#grim-gold)" stroke-width="5"/>
-                <path d="M40 38 H160 V113 C160 163 128 191 100 207 C72 191 40 163 40 113 Z" fill="none" stroke="url(#grim-gold)" stroke-width="1.4" opacity="0.85"/>
-                <g fill="url(#grim-gold)">
-                    <path d="${star(62, 54, 6.5)}"/>
-                    <path d="${star(138, 54, 6.5)}"/>
-                    <path d="${star(100, 47, 5)}"/>
-                    <path d="${RAVEN_LEFT_WING}"/>
-                    <path d="${RAVEN_LEFT_WING}" transform="translate(200 0) scale(-1 1)"/>
-                    <path d="${RAVEN_BODY}"/>
-                    <path d="${RAVEN_HEAD}"/>
-                    <path d="${RAVEN_TAIL}"/>
-                    <path d="M95 150 L91 162 L86 165 M91 162 L92 168 M105 150 L109 162 L114 165 M109 162 L108 168" fill="none" stroke="url(#grim-gold)" stroke-width="2.2" stroke-linecap="round"/>
+        const mantle = MANTLE.map(({ outline }) => `<path d="${outline}"/>`).join('');
+        const lining = MANTLE.map(({ lining }) => `<path d="${lining}"/>`).join('');
+        const sides = body => `<g>${body}</g><g transform="translate(240 0) scale(-1 1)">${body}</g>`;
+        return svg('0 0 240 280', className, `
+            ${sides(`<path d="${MANTLE_BACK}" fill="#132a5e" stroke="#0a1430" stroke-width="1.2"/><g fill="url(#grim-mantle)" stroke="#0a1430" stroke-width="1.3" stroke-linejoin="round">${mantle}</g><g fill="#86a8de" opacity="0.5">${lining}</g>`)}
+            <path d="${SHIELD}" fill="url(#grim-sky)"/>
+            <g clip-path="url(#grim-shield-clip)">
+            <g transform="translate(110 146) scale(0.78) translate(-120 -140)">
+                <path d="${BRANCH}" fill="none" stroke="#4a3320" stroke-width="6.5" stroke-linecap="round"/>
+                <path d="M90 184 C86 175 79 173 72 176 M152 184 C157 175 165 174 172 178" fill="none" stroke="#4a3320" stroke-width="2.4" stroke-linecap="round"/>
+                <g fill="#5d7a3a" stroke="#33461f" stroke-width="0.8">
+                    <path d="M72 176 C66 170 66 164 70 160 C74 166 74 172 72 176 Z"/>
+                    <path d="M172 178 C178 172 184 172 188 174 C184 180 178 181 172 178 Z"/>
+                    <path d="M100 183 C98 190 100 196 104 198 C106 192 104 186 100 183 Z"/>
                 </g>
-                <g fill="none" stroke="#16244a" stroke-width="1.3" stroke-linecap="round" opacity="0.85">
-                    <path d="${RAVEN_FEATHER_LINES}"/>
-                    <path d="${RAVEN_FEATHER_LINES}" transform="translate(200 0) scale(-1 1)"/>
-                    <path d="M100 156 V180 M95 160 L92 174 M105 160 L108 174"/>
-                    <path d="M86 77.5 L69 80.5"/>
+                <path d="${RAVEN_WING}" fill="url(#grim-raven)" stroke="#05070c" stroke-width="1"/>
+                <path d="${RAVEN}" fill="url(#grim-raven)" stroke="#05070c" stroke-width="1"/>
+                <path d="${RAVEN_FOLD}" fill="#1a1f2c" stroke="#05070c" stroke-width="0.9"/>
+                <g fill="none" stroke="#7a8aa8" stroke-width="1.05" stroke-linecap="round" opacity="0.85">
+                    <path d="${RAVEN_FEATHERS}"/>
+                    <path d="${RAVEN_FOLD_LINES}"/>
+                    <path d="${RAVEN_SCALLOPS}"/>
+                    <path d="M74 110.5 L90 109"/>
+                    <path d="M100 112 C102 120 104 126 108 130" opacity="0.6"/>
                 </g>
-                <circle cx="99" cy="72" r="2.2" fill="#16244a"/>
-                <circle cx="98.3" cy="71.3" r="0.7" fill="#f4dc98"/>
-                <g stroke="url(#grim-gold)" stroke-width="2" stroke-linejoin="round">
-                    <path d="M18 222 L42 213 L42 242 L18 250 L28 234 Z" fill="url(#grim-ribbon)"/>
-                    <path d="M182 222 L158 213 L158 242 L182 250 L172 234 Z" fill="url(#grim-ribbon)"/>
-                    <path d="M38 212 Q100 230 162 212 L162 241 Q100 259 38 241 Z" fill="url(#grim-ribbon)"/>
-                </g>
-                <text font-family="Cinzel, serif" font-size="10.5" font-weight="700" letter-spacing="1.2" fill="url(#grim-gold)">
-                    <textPath href="#grim-banner-curve" startOffset="50%" text-anchor="middle">${motto}</textPath>
-                </text>
-            </g>`);
+                <path d="M124 165 L122 182 M133 168 L134 183 M116 183 L122 182 L127 186 M128 185 L134 183 L139 186" fill="none" stroke="#1d2230" stroke-width="2.1" stroke-linecap="round"/>
+                <circle cx="101" cy="105" r="2.7" fill="#dfe8f4"/>
+                <circle cx="101.5" cy="105.2" r="1.4" fill="#05070c"/>
+            </g>
+            </g>
+            <path d="${SHIELD}" fill="none" stroke="#0c1428" stroke-width="8.5" opacity="0.65"/>
+            <path d="${SHIELD}" fill="none" stroke="url(#grim-steel)" stroke-width="6"/>
+            <path d="${SHIELD}" fill="none" stroke="#ffffff" stroke-width="0.8" opacity="0.5" transform="translate(120 148) scale(0.955) translate(-120 -148)"/>
+            <g fill="#2f5ba8" stroke="#0b1530" stroke-width="1.1" stroke-linejoin="round">
+                <path d="M116 30 C104 22 96 10 100 0 C106 10 114 16 122 22 Z" fill="#244b93"/>
+                <path d="M124 30 C136 22 144 10 140 0 C134 10 126 16 118 22 Z" fill="#244b93"/>
+                <path d="M114 30 C112 18 116 8 120 2 C124 8 128 18 126 30 Z"/>
+            </g>
+            <path d="M120 6 C119 14 119 22 120 28" fill="none" stroke="#9fbbe6" stroke-width="1" opacity="0.8"/>
+            <g stroke="#262b33" stroke-width="1.2" stroke-linejoin="round">
+                <path d="${HELM}" fill="url(#grim-steel)"/>
+                <path d="${HELM_GORGET}" fill="url(#grim-steel)"/>
+            </g>
+            <path d="${HELM_GRILLE}" fill="none" stroke="#2a2f37" stroke-width="2.3" stroke-linecap="round"/>
+            <path d="M112 36 C116 33 122 32 126 33" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round" opacity="0.7"/>
+            <g stroke="#0b1530" stroke-width="1">
+                ${[0, 1, 2, 3, 4, 5, 6].map(i => {
+                    // A twisted wreath: slanted segments of blue and silver, rounded at its ends.
+                    const x = 97 + i * 6.6;
+                    const y = 31 - Math.sin((i + 0.5) / 7 * Math.PI) * 2.5;
+                    return `<path d="M${x.toFixed(1)} ${(y + 4).toFixed(1)} L${(x + 3.6).toFixed(1)} ${(y - 4).toFixed(1)} L${(x + 10.2).toFixed(1)} ${(y - 4).toFixed(1)} L${(x + 6.6).toFixed(1)} ${(y + 4).toFixed(1)} Z" fill="${i % 2 ? '#e6ebf2' : '#2f5ba8'}"/>`;
+                }).join('')}
+            </g>
+            <g stroke="#6e5016" stroke-width="1.6" stroke-linejoin="round">
+                <path d="M46 232 L20 240 L32 254 L18 268 L50 258 Z" fill="#a67c2a"/>
+                <path d="M194 232 L220 240 L208 254 L222 268 L190 258 Z" fill="#a67c2a"/>
+                <path d="M46 232 L50 258 L56 252 Z" fill="#6e5016" stroke="none"/>
+                <path d="M194 232 L190 258 L184 252 Z" fill="#6e5016" stroke="none"/>
+                <path d="M42 228 Q120 250 198 228 L198 256 Q120 278 42 256 Z" fill="url(#grim-banner)"/>
+            </g>
+            <text font-family="Cinzel, serif" font-size="12" font-weight="700" letter-spacing="1.5" fill="#1d2a52">
+                <textPath href="#grim-banner-curve" startOffset="50%" text-anchor="middle">${motto}</textPath>
+            </text>`);
     }
 
     // ---------- Cover and page ornaments ----------
@@ -204,13 +327,8 @@
         return art ? svg(art.box, `${className} doodle--${name}`, ink(art.paths, 1.3)) : '';
     }
 
+    // A footprint (toes up, in a 10 × 19 box), for the walkers on the pages (walkers.js).
     const FOOTPRINT = 'M5 1 C8 1 9 5 8.5 9 C8 12 6 12.5 4.5 12.5 C2.5 12.5 2 9 2 6 C2 3 3 1 5 1 Z M5 14 C7 14 7.5 15.5 7 17 C6.5 18.5 3.5 18.5 3 17 C2.5 15.5 3 14 5 14 Z';
-
-    // A trail of footprints walking up the margin (Quest Log pages).
-    function footprints(count = 8) {
-        return `<div class="footprints" aria-hidden="true">${Array.from({ length: count }, (_, i) =>
-            `<svg class="footprint" style="--i:${i}" viewBox="0 0 10 19" data-side="${i % 2 ? 'r' : 'l'}"><path d="${FOOTPRINT}" fill="currentColor"/></svg>`).join('')}</div>`;
-    }
 
     // ---------- Candles, seal, wand, ravens ----------
 
@@ -292,7 +410,7 @@
     }
 
     window.Portfolio.art = {
-        install, crest, flourish, headpiece, tailpiece, dropCap, sigil, emblem, doodle, footprints,
+        install, crest, flourish, headpiece, tailpiece, dropCap, sigil, emblem, doodle, footprintPath: FOOTPRINT,
         candle, milestone, waxSeal, wand, flyingRaven, letter, constellation
     };
 })();

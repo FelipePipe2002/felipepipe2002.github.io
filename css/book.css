@@ -224,7 +224,7 @@ body.is-ready .book-stage { opacity: 1; }
 
 .crest { filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.55)); transition: filter 0.4s ease; }
 .cover-crest:hover { filter: drop-shadow(0 0 12px rgba(230, 200, 118, 0.7)) drop-shadow(0 2px 2px rgba(0, 0, 0, 0.55)); }
-.cover-crest { width: 36%; margin-bottom: 6%; }
+.cover-crest { width: 46%; margin-bottom: 4%; }
 
 .cover-name {
     color: var(--gold-bright);
@@ -286,7 +286,7 @@ body.is-ready .book-stage { opacity: 1; }
     text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.6);
 }
 
-.back-crest { width: 30%; opacity: 0.85; }
+.back-crest { width: 40%; opacity: 0.9; }
 
 .back-finis {
     margin-top: 6%;
@@ -472,6 +472,8 @@ body.is-ready .book-stage { opacity: 1; }
     white-space: nowrap;
 }
 .page-folio { min-height: 2.4em; padding-top: 0.8em; font-size: 0.75em; }
+/* A long running head (a quest's full name) sets closer rather than being cut short. */
+.page-running.is-long { font-size: 0.6em; letter-spacing: 0.05em; }
 
 .page-body {
     flex: 1;
@@ -631,7 +633,7 @@ body.is-ready .book-stage { opacity: 1; }
 }
 
 .title-tagline { font-style: italic; color: var(--ink-soft); }
-.title-crest { width: 32%; margin: 1.4em auto; }
+.title-crest { width: 38%; margin: 1.2em auto; }
 
 .title-links {
     margin-top: 0.6em;
@@ -1140,7 +1142,7 @@ body.is-ready .book-stage { opacity: 1; }
     100% { transform: translate(calc(-50% + 20px), -60%) scale(0.95); }
 }
 
-/* ---------- Ink reveal and self-drawing ornaments ---------- */
+/* ---------- Self-drawing ornaments (the first time a page opens) ---------- */
 
 @keyframes draw {
     to { stroke-dashoffset: 0; }
@@ -1154,22 +1156,7 @@ body.is-ready .book-stage { opacity: 1; }
     to { opacity: 1; }
 }
 
-@keyframes ink-reveal {
-    0% { opacity: 0; filter: blur(3px); transform: translateY(4px); }
-    60% { filter: blur(0.4px); }
-    100% { opacity: 1; filter: none; transform: none; }
-}
-
-.awaits-ink .page-body { visibility: hidden; }
-
-.is-inking .page-body > :not(.title-page):not(.contents):not(.colophon),
-.is-inking .title-page > *,
-.is-inking .contents > *,
-.is-inking .colophon > * {
-    animation: ink-reveal 0.9s cubic-bezier(0.3, 0.6, 0.3, 1) both;
-    animation-delay: calc(var(--n, 0) * 120ms);
-}
-
+/* The text is there from the start; only the ornaments ink in (draw, fill, light up). */
 .awaits-ink .draw path,
 .is-inking .draw path {
     stroke-dasharray: 1;
@@ -1177,21 +1164,21 @@ body.is-ready .book-stage { opacity: 1; }
 }
 
 .is-inking .draw path {
-    animation: draw 1.3s ease-in-out forwards;
-    animation-delay: calc(var(--n, 0) * 120ms + 0.1s);
+    animation: draw 0.9s ease-in-out forwards;
+    animation-delay: calc(var(--n, 0) * 60ms + 0.05s);
 }
 
-.is-inking .marginalia .draw path { animation-delay: 0.9s; animation-duration: 2s; }
+.is-inking .marginalia .draw path { animation-delay: 0.45s; animation-duration: 1.3s; }
 
 .awaits-ink .fill-in,
 .is-inking .fill-in { opacity: 0; }
 
 .is-inking .fill-in {
     animation: fade-in-to-full 0.6s forwards;
-    animation-delay: calc(var(--n, 0) * 120ms + 0.9s);
+    animation-delay: calc(var(--n, 0) * 60ms + 0.5s);
 }
 
-/* ---------- Margins: doodles and walking footprints ---------- */
+/* ---------- Margins: doodles ---------- */
 
 .marginalia {
     position: absolute;
@@ -1208,36 +1195,14 @@ body.is-ready .book-stage { opacity: 1; }
 
 .doodle { width: 100%; height: auto; }
 
-.marginalia:has(.footprints) {
-    top: 14%;
-    bottom: 14%;
-    opacity: 0.55;
-}
-
-.footprints {
-    display: flex;
-    flex-direction: column-reverse;
-    justify-content: space-between;
+/* Walkers' footprints (walkers.js): a canvas over the page, under nothing that's clicked. */
+.walkers {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    width: 100%;
     height: 100%;
-}
-
-/* A faint trail that's always there, with a fresh step walking along it (so a still copy of
-   the page, as during a turn, still shows the trail). */
-.footprint {
-    width: 8px;
-    opacity: 0.28;
-    animation: footstep 9s linear infinite;
-    animation-delay: calc(var(--i) * 0.9s);
-}
-
-.footprint[data-side="r"] { margin-left: 9px; transform: rotate(8deg); }
-.footprint[data-side="l"] { transform: rotate(-8deg) scaleX(-1); }
-
-@keyframes footstep {
-    0% { opacity: 0.28; }
-    3% { opacity: 0.95; }
-    35% { opacity: 0.6; }
-    55%, 100% { opacity: 0.28; }
+    pointer-events: none;
 }
 
 /* ---------- Illuminated initials, sigils, tail ornaments ---------- */
@@ -1410,8 +1375,8 @@ body.is-ready .book-stage { opacity: 1; }
 }
 
 .is-inking .entry::before {
-    animation: path-grow 1s both;
-    animation-delay: calc(var(--n, 0) * 120ms + 0.4s);
+    animation: path-grow 0.7s both;
+    animation-delay: calc(var(--n, 0) * 60ms + 0.25s);
 }
 
 @keyframes path-grow {
@@ -1422,7 +1387,7 @@ body.is-ready .book-stage { opacity: 1; }
 
 .is-inking .milestone-flame {
     animation: light-up 0.5s ease-out both, flame 1.7s ease-in-out infinite alternate;
-    animation-delay: calc(var(--n, 0) * 120ms + 0.9s), calc(var(--n, 0) * 120ms + 1.4s);
+    animation-delay: calc(var(--n, 0) * 60ms + 0.5s), calc(var(--n, 0) * 60ms + 1s);
 }
 
 @keyframes light-up {
@@ -1520,7 +1485,6 @@ body.is-ready .book-stage { opacity: 1; }
     .float-candle,
     .constellation { translate: none; }
     .constellation-lines { stroke-dashoffset: 0; }
-    .footprint { opacity: 0.6; animation: none !important; }
     .dust,
     .opening-glow,
     .candlelight { display: none; }
@@ -1646,7 +1610,6 @@ body.is-ready .book-stage { opacity: 1; }
     transition: none !important;
 }
 
-.flap .footprint { opacity: 0.28; }
 
 /* =====================================================================
    Quests as chapters of the book
