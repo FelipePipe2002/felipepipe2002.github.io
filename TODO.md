@@ -13,17 +13,9 @@ The book moves into a **WebGL scene** (three.js, free CC0 textures): a student r
 - The background is flat or parallax layers (not a full 3D room), drawn once per frame. The target is **144 Hz on desktop**; phones get a lighter version.
 - `book.js` keeps the reading logic (spread, stacked turns, scroll, keys, drag, routing, thumb index). Only the drawing moves to WebGL.
 
-## On hold
-- [ ] **The raven crest:** don't change the crest drawing until Felipe decides. (The Send a Raven flight is planned in W5.)
 
 ## Done so far (see git history)
 W0 prototype, W1 foundation and W2 the book in WebGL: the HTML book is the reading layer and the controller; the scene draws the room and the 3D book from its leaves (worn leather covers, brass corners and clasp, gilded page-edge blocks with cut corners and the deeper thumb tabs in sockets, ribbon, curled turns with shading and shadows, aged paper, rough fore-edges). `index.html` runs it in full quality; lite (phones, reduced motion, no acceleration) is the HTML book. Turn starts no longer have long frames.
-
-## Left over from W2
-- [ ] Background page captures cost ~20–30 ms of main thread each (idle time only, never mid-turn); fine at 60 Hz, may drop a frame of the candle at 144 Hz. Ideas: fewer, smaller captures; capture only pages likely to be reached.
-- [ ] `js/gl/` modules have no `?v=` cache busting (only `boot.js` does): make sure the server revalidates them, or version their imports, before deploying.
-- [ ] In Felipe's Brave a turning page once showed a fallback font (its capture was drawn before the inlined web fonts applied). Captures now check with a hidden probe and wait (`[snapshot] fonts … ` in the console): confirm in Brave; if it says "never applied", Brave blocks fonts inside SVG images and captures need another way.
-- [ ] A page's first frame of motion softens its text slightly (the curled sheet resamples the capture); fine, but could start the takeover a degree later.
 
 ## W3 — The desk
 - [ ] Dark scratched wood and a worn leather blotter.

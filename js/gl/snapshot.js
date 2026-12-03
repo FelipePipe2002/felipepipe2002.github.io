@@ -49,6 +49,18 @@ function pageCss() {
     return cssPromise;
 }
 
+// The site CSS with its fonts, as XML text and URI-encoded: built once for each kind of capture.
+const CSS_SLOT = '/*site-css*/';
+const encoded = {};
+async function encodedCss(first) {
+    const kind = first ? 'first' : 'still';
+    if (!encoded[kind]) {
+        const text = (await pageCss()) + '\n' + (first ? FIRST : STILL);
+        encoded[kind] = encodeURIComponent(text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+    }
+    return encoded[kind];
+}
+
 const faceSize = face => {
     const stage = document.querySelector('.book-stage');
     return [face.offsetWidth || parseFloat(stage.style.getPropertyValue('--page-w')), face.offsetHeight || parseFloat(stage.style.getPropertyValue('--page-h'))];
@@ -60,12 +72,12 @@ const faceSize = face => {
 // once inked in). `first`: as its animations begin (the cover before its intro).
 export async function snapshotFace(face, { scale = 2, first = false, blank = false } = {}) {
     const [w, h] = faceSize(face);
-    const css = (await pageCss()) + '\n' + (first ? FIRST : STILL);
+    const css = await encodedCss(first);
     const { view, faceCopy } = flatCopy(face, w, h);
     if (!blank) faceCopy.querySelectorAll('.awaits-ink').forEach(el => el.classList.remove('awaits-ink'));
 
     const style = document.createElement('style');
-    style.textContent = css;
+    style.textContent = CSS_SLOT; // (the site CSS goes in already encoded, see encodedCss)
     const root = document.createElement('div'); // (serialized with the XHTML namespace)
     root.className = 'snap-body is-ready';
     const sw = Math.max(w, PROBE_W); // (wide enough for the probe, whatever the page's size)
@@ -74,9 +86,17 @@ export async function snapshotFace(face, { scale = 2, first = false, blank = fal
 
     const xhtml = new XMLSerializer().serializeToString(root);
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${sw}" height="${h + PROBE_H}" viewBox="0 0 ${sw} ${h + PROBE_H}"><foreignObject x="0" y="0" width="${sw}" height="${h + PROBE_H}">${xhtml}</foreignObject></svg>`;
-    const src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    // (A data URL: a Blob would taint the canvas. The half megabyte of CSS and fonts is encoded
+    // once and spliced in; only the page itself is encoded each time.)
+    const [before, after] = svg.split(CSS_SLOT);
+    const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(before) + css + encodeURIComponent(after);
     // The page's web fonts are inlined, but an SVG image can draw before they're applied (the
     // text then shows in a fallback font): a hidden probe under the page tells, and it waits.
+    // The image is drawn once per try, page and probe together, and the page cut out of it.
+    const sheet = document.createElement('canvas');
+    sheet.width = Math.round(sw * scale);
+    sheet.height = Math.round((h + PROBE_H) * scale);
+    const g = sheet.getContext('2d');
     let img = null;
     let tries = 0;
     let applied = false;
@@ -85,17 +105,20 @@ export async function snapshotFace(face, { scale = 2, first = false, blank = fal
         if (!img || tries === 3 || tries === 6) {
             img = new Image();
             img.decoding = 'sync';
-            img.src = src;
+            img.src = url;
             await img.decode();
         }
-        applied = fontsApplied(img, h);
+        g.clearRect(0, 0, sheet.width, sheet.height);
+        g.drawImage(img, 0, 0, sheet.width, sheet.height);
+        applied = fontsApplied(sheet, h * scale, scale);
     }
     if (tries > 1) console.warn(`[snapshot] fonts ${applied ? `applied after ${tries} tries` : 'never applied'}`);
 
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(w * scale);
     canvas.height = Math.round(h * scale);
-    canvas.getContext('2d').drawImage(img, 0, 0, w, h, 0, 0, canvas.width, canvas.height);
+    canvas.getContext('2d').drawImage(sheet, 0, 0, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+    canvas.fontsApplied = applied; // (if not, the caller can take it again a little later)
     return canvas;
 }
 
@@ -103,7 +126,7 @@ export async function snapshotFace(face, { scale = 2, first = false, blank = fal
 // fallback. If either web font's line is as long as the fallback's, it isn't applied.
 const PROBE_H = 150;
 const PROBE_W = 640;
-const PROBE_TEXT = 'WMWMWMWMWM';
+const PROBE_TEXT = 'llllllllllllllll'; // (where the three fonts differ most: 329, 154 and 178 px at 40 px)
 function fontProbe(top) {
     const probe = document.createElement('div');
     probe.style.cssText = `position:absolute;left:0;top:${top}px;font-size:40px;line-height:50px;color:#000;white-space:nowrap;font-weight:400;letter-spacing:0;text-transform:none`;
@@ -115,24 +138,26 @@ function fontProbe(top) {
     });
     return probe;
 }
+// (Read at quarter size from the drawn sheet: enough to tell the lines' lengths apart.)
 const probeCanvas = document.createElement('canvas');
-function fontsApplied(img, h) {
-    const width = PROBE_W;
+function fontsApplied(sheet, top, scale) {
+    const width = PROBE_W / 4;
+    const height = PROBE_H / 4;
     probeCanvas.width = width;
-    probeCanvas.height = PROBE_H;
+    probeCanvas.height = height;
     const g = probeCanvas.getContext('2d', { willReadFrequently: true });
-    g.clearRect(0, 0, width, PROBE_H);
-    g.drawImage(img, 0, h, width, PROBE_H, 0, 0, width, PROBE_H);
-    const data = g.getImageData(0, 0, width, PROBE_H).data;
+    g.drawImage(sheet, 0, top, PROBE_W * scale, PROBE_H * scale, 0, 0, width, height);
+    let data;
+    try { data = g.getImageData(0, 0, width, height).data; } catch { return true; }
     const reach = row => {
         let right = 0;
-        for (let y = row * 50 + 5; y < row * 50 + 45; y += 2) {
-            for (let x = width - 1; x > right; x--) if (data[(y * width + x) * 4 + 3] > 100) { right = x; break; }
+        for (let y = Math.round(row * 12.5 + 2); y < row * 12.5 + 11; y++) {
+            for (let x = width - 1; x > right; x--) if (data[(y * width + x) * 4 + 3] > 60) { right = x; break; }
         }
         return right;
     };
     const fallback = reach(2);
-    return Math.abs(reach(0) - fallback) > 4 && Math.abs(reach(1) - fallback) > 4;
+    return Math.abs(reach(0) - fallback) > 2 && Math.abs(reach(1) - fallback) > 2;
 }
 
 // Where parts of a face lie on it, as fractions of its size ({ x0, y0, x1, y1 } from its top

@@ -12,7 +12,7 @@
 (function () {
     'use strict';
 
-    const { util, data, markdown, content, art, paginate, motion } = window.Portfolio;
+    const { util, data, markdown, content, art, paginate, motion, walkers } = window.Portfolio;
     const { escapeHtml: esc } = util;
 
     const BOARD_OVERHANG = 10;
@@ -259,15 +259,14 @@
 
             const outer = side === 'left' ? 'left' : 'right';
             let margin = '';
-            if (isChapter && page.chapterId === 'projects') margin = `<div class="marginalia marginalia--${outer}">${art.footprints()}</div>`;
-            else if (isChapter && page.isChapterStart && DOODLES[page.chapterId]) margin = `<div class="marginalia marginalia--${outer}">${art.doodle(DOODLES[page.chapterId])}</div>`;
+            if (isChapter && page.isChapterStart && DOODLES[page.chapterId]) margin = `<div class="marginalia marginalia--${outer}">${art.doodle(DOODLES[page.chapterId])}</div>`;
             const ink = this.inkEnabled ? ' awaits-ink' : '';
 
             return `
                 <div class="page page--${page.kind}${page.quest ? ' page--quest' : ''} page--${side}${ink}" data-page-index="${index}"${page.chapterId ? ` data-chapter="${esc(page.chapterId)}"` : ''}${this.pageStyle(index, side)}>
                     ${margin}
                     <div class="page-inner">
-                        <div class="page-running">${esc(running)}</div>
+                        <div class="page-running${running.length > 34 ? ' is-long' : ''}">${esc(running)}</div>
                         <div class="page-body${page.overflows ? ' page-body--scroll' : ''}">${page.html}</div>
                         <div class="page-folio">${isChapter ? page.folio : ''}</div>
                     </div>
@@ -341,7 +340,8 @@
             const rnd = k => { const x = Math.sin((index + 1) * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
             const vars = [`--age-x:${Math.round(rnd(1) * 420)}px`, `--age-y:${Math.round(rnd(2) * 420)}px`];
             const pick = rnd(3);
-            const at = `${Math.round(18 + rnd(4) * 64)}% ${Math.round(14 + rnd(5) * 72)}%`;
+            // (In a margin, never on the text.)
+            const at = `${Math.round(rnd(4) < 0.5 ? 4 + rnd(6) * 5 : 91 + rnd(6) * 5)}% ${Math.round(20 + rnd(5) * 70)}%`;
             if (pick < 0.07) {
                 vars.push(`--stain:radial-gradient(ellipse 7px 6px at ${at},rgba(122,24,20,0.6),rgba(122,24,20,0.42) 65%,transparent 100%)`);
             }
@@ -673,10 +673,6 @@
         // state during the turn). A page seen before just shows. Closing the book makes every
         // page ink in again the next time it opens.
         landed(spread, moved) {
-            // (Footprints start walking from the first step on a page opened for the first time.)
-            this.visiblePages(spread).map(index => this.pageEl(index)).filter(page => page && page.classList.contains('awaits-ink')).forEach(page => {
-                page.querySelectorAll('.footprint').forEach(step => step.getAnimations().forEach(a => { a.currentTime = 0; }));
-            });
             // (Inside the scene a page inks in only if the scene drew it blank during the turn:
             // one it drew whole, flying past in a quick run of pages, just shows.)
             if (glActive()) this.visiblePages(spread).map(index => this.pageEl(index)).forEach(page => {
@@ -808,7 +804,20 @@
 
         // ---------- turning: drawing ----------
 
+        // The pages on show and the ones turning: their walkers walk (walkers.js).
+        trackWalkers() {
+            const pages = new Set();
+            [this.spread, this.flightTarget].forEach(spread => {
+                if (spread !== null) this.visiblePages(spread).forEach(index => { const page = this.pageEl(index); if (page) pages.add(page); });
+            });
+            this.flights.forEach((flight, j) => {
+                if (!flight.hold) this.leafEls[j].querySelectorAll(':scope > .face > .page').forEach(page => pages.add(page));
+            });
+            walkers.track(pages);
+        }
+
         render() {
+            this.trackWalkers();
             const { pageW, mode } = this.layout;
             const count = this.leafEls.length;
             let p = 0;

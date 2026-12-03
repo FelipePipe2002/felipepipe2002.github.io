@@ -138,7 +138,7 @@
 
     // ---------- ink reveal ----------
 
-    // Text on a newly opened page appears as if written in ink; ornaments draw themselves.
+    // A newly opened page's ornaments draw themselves, its gilding fills in, its candles light (the text is there already).
     function inkPage(page) {
         if (!page || !page.classList.contains('awaits-ink')) return;
         const body = page.querySelector('.page-body');
@@ -146,7 +146,7 @@
         Array.from(container?.children || []).forEach((child, n) => child.style.setProperty('--n', n));
         page.classList.remove('awaits-ink');
         page.classList.add('is-inking');
-        setTimeout(() => page.classList.remove('is-inking'), 3200);
+        setTimeout(() => page.classList.remove('is-inking'), 2200);
     }
 
     // ---------- backdrop ----------
