@@ -32,37 +32,61 @@
         return `<div class="block${tight ? ' block--tight' : ''}">${html}</div>`;
     };
 
+    // Avoid a lonely block on a chapter's last page: move blocks over from the page
+    // before, as long as that page keeps at least two (one if it opens the chapter)
+    // and everything still fits.
+    function balanceEnding(chapterPages, body) {
+        const count = chapterPages.length;
+        if (count < 2) return;
+        const last = chapterPages[count - 1];
+        const previous = chapterPages[count - 2];
+        const keep = count === 2 ? 1 : 2;
+        while (last.length < 2 && previous.length > keep) {
+            body.innerHTML = previous[previous.length - 1] + last.join('');
+            if (overflows(body)) break;
+            last.unshift(previous.pop());
+        }
+    }
+
     // Returns [{ chapterId, chapterTitle, quest, html, isChapterStart, overflows }]
     function paginate(container, chapters) {
         const { page, body } = createMeasurePage(container);
         const pages = [];
 
         for (const chapter of chapters) {
-            let blocks = 0;
-            let isChapterStart = true;
             const header = chapter.header ?? content.chapterHeader(chapter);
             // Measure with the same styles the real page will have.
             page.classList.toggle('page--quest', Boolean(chapter.quest));
 
-            const flush = () => {
-                pages.push({ chapterId: chapter.id, chapterTitle: chapter.title, quest: Boolean(chapter.quest), html: body.innerHTML, isChapterStart, overflows: overflows(body) });
-                isChapterStart = false;
-                blocks = 0;
-                body.innerHTML = '';
-            };
-
+            // Lay the blocks out page by page (each page = a list of block markup).
+            const chapterPages = [[]];
             body.innerHTML = header;
             for (const block of chapter.blocks) {
-                body.insertAdjacentHTML('beforeend', blockHtml(block));
-                if (overflows(body) && blocks) {
-                    body.lastElementChild.remove();
-                    flush();
-                    // A continuation block that starts a new page gets normal spacing.
-                    body.insertAdjacentHTML('beforeend', blockHtml(typeof block === 'string' ? block : { html: block.html }));
+                const markup = blockHtml(block);
+                const current = chapterPages[chapterPages.length - 1];
+                body.insertAdjacentHTML('beforeend', markup);
+                if (overflows(body) && current.length) {
+                    // Doesn't fit: it starts the next page (a continuation gets normal spacing there).
+                    const fresh = blockHtml(typeof block === 'string' ? block : { html: block.html });
+                    chapterPages.push([fresh]);
+                    body.innerHTML = fresh;
+                } else {
+                    current.push(markup);
                 }
-                blocks++;
             }
-            flush();
+            balanceEnding(chapterPages, body);
+
+            chapterPages.forEach((blocks, i) => {
+                body.innerHTML = (i === 0 ? header : '') + blocks.join('');
+                pages.push({
+                    chapterId: chapter.id,
+                    chapterTitle: chapter.title,
+                    quest: Boolean(chapter.quest),
+                    html: body.innerHTML,
+                    isChapterStart: i === 0,
+                    overflows: overflows(body)
+                });
+            });
         }
 
         page.remove();
