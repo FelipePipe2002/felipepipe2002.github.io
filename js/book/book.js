@@ -220,6 +220,7 @@
             this.fx = {
                 clasp: this.bookEl.querySelector('.clasp'),
                 glow: [this.bookEl.querySelector('.opening-glow'), this.stage.querySelector('.dust')],
+                dust: this.stage.querySelector('.dust'),
                 shadeLeft: this.bookEl.querySelector('.turn-shadow--left'),
                 shadeRight: this.bookEl.querySelector('.turn-shadow--right'),
                 stackLeft: this.bookEl.querySelector('.stack--left'),
@@ -738,6 +739,11 @@
             const reduced = util.prefersReducedMotion();
             const glow = (reduced ? 0 : Math.sin(open * Math.PI)).toFixed(3);
             fx.glow.forEach(element => element && setVar(element, '--glow', glow));
+            // The dust only floats while the light shines out of the opening book.
+            if (fx.dust && fx.dust.glowing !== glow > 0) {
+                fx.dust.glowing = glow > 0;
+                fx.dust.classList.toggle('is-glowing', fx.dust.glowing);
+            }
             setVar(fx.shadeRight, '--shade-right', shadeRight.toFixed(3));
             setVar(fx.shadeLeft, '--shade-left', shadeLeft.toFixed(3));
             this.overlays.forEach(overlay => setStyle(overlay, 'zIndex', String(count * 4)));
