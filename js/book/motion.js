@@ -84,6 +84,14 @@
             .finished.then(() => wandEl.remove());
     }
 
+    // A spell said over `origin` without the wand: a few sparks and the word.
+    function speak(layer, origin, word) {
+        if (reduced() || !origin) return;
+        const { x, y } = centerOf(origin);
+        sparks(layer, x, y, { count: 14, spread: 80 });
+        incantation(layer, x, y - 34, word);
+    }
+
     // ---------- wax seals ----------
 
     function breakSeal(button) {
@@ -201,5 +209,5 @@
             `<span class="mote" style="--x:${(i * 41 + 13) % 100}%;--y:${(i * 29 + 31) % 100}%;--t:${(i % 6) * 0.9}s;--s:${1.5 + (i % 3)}px"></span>`).join('')}</div>`;
     }
 
-    window.Portfolio.motion = { castSpell, sparks, breakSeal, mendSeal, sendRaven, inkPage, createBackdrop, bindCandlelight, dust, wait };
+    window.Portfolio.motion = { castSpell, speak, sparks, breakSeal, mendSeal, sendRaven, inkPage, createBackdrop, bindCandlelight, dust, wait };
 })();

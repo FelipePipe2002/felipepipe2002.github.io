@@ -43,6 +43,37 @@
         return new Promise(resolve => requestAnimationFrame(resolve));
     }
 
+    // How richly this browser can draw the book, decided once at start-up:
+    // - full: a desktop whose browser draws with the graphics card;
+    // - lite: phones and tablets, and desktops where the browser draws without the graphics
+    //   card (hardware acceleration off or blocked: WebGL reports a "major performance caveat"),
+    //   and anyone who prefers reduced motion (the HTML book then switches pages without turning).
+    //   Lite keeps the book and its background but turns pages as single rigid sheets.
+    // `?quality=lite` or `?quality=full` forces one (for testing).
+    let quality = null;
+    function hasWebGL(options) {
+        try {
+            const canvas = document.createElement('canvas');
+            const gl = canvas.getContext('webgl2', options) || canvas.getContext('webgl', options);
+            gl?.getExtension('WEBGL_lose_context')?.loseContext();
+            return !!gl;
+        } catch (error) {
+            return false;
+        }
+    }
+    function renderQuality() {
+        if (quality) return quality;
+        const forced = new URLSearchParams(window.location.search).get('quality');
+        const phone = window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches;
+        const gpu = hasWebGL({ failIfMajorPerformanceCaveat: true }) ? 'hardware' : hasWebGL() ? 'software' : 'none';
+        const still = prefersReducedMotion();
+        const lite = forced === 'lite' || forced === 'full' ? forced === 'lite' : phone || still || gpu !== 'hardware';
+        const reason = forced === 'lite' || forced === 'full' ? 'forced' : phone ? 'phone' : still ? 'reduced-motion' : gpu !== 'hardware' ? 'no-gpu' : null;
+        quality = { lite, phone, gpu, reason };
+        document.documentElement.classList.toggle('quality-lite', lite);
+        return quality;
+    }
+
     async function copyText(text) {
         try {
             await navigator.clipboard.writeText(text);
@@ -61,6 +92,7 @@
         reducedMotionQuery,
         prefersReducedMotion,
         nextFrame,
-        copyText
+        copyText,
+        renderQuality
     };
 })();

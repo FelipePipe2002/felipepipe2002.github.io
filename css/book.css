@@ -21,6 +21,7 @@
     --wine: #7a1e1e;
     --wine-dark: #551313;
     --fs: clamp(14px, calc(var(--page-w) * 0.034), 18px);
+    --foxing: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420'%3E%3Cdefs%3E%3CradialGradient id='s'%3E%3Cstop offset='0' stop-color='%23a0702e' stop-opacity='.35'/%3E%3Cstop offset='.6' stop-color='%23a0702e' stop-opacity='.22'/%3E%3Cstop offset='1' stop-color='%23a0702e' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cg fill='url(%23s)'%3E%3Ccircle cx='38' cy='52' r='3'/%3E%3Ccircle cx='330' cy='40' r='4' opacity='.5'/%3E%3Ccircle cx='392' cy='212' r='2.5' opacity='.7'/%3E%3Ccircle cx='70' cy='330' r='2.5' opacity='.7'/%3E%3Ccircle cx='350' cy='360' r='3' opacity='.5'/%3E%3C/g%3E%3C/svg%3E");
     --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5  0 0 0 0 0.4  0 0 0 0 0.3  0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 
     position: fixed;
@@ -395,13 +396,17 @@ body.is-ready .book-stage { opacity: 1; }
     position: absolute;
     inset: 0;
     overflow: hidden;
+    /* Aged paper: an occasional drop of sealing wax (--stain, set per page by book.js), age
+       spots (foxing; each page shows a different part of the pattern), darker edges, grain. */
     background:
+        var(--stain, linear-gradient(transparent, transparent)),
+        var(--foxing) var(--age-x, 0) var(--age-y, 0) / 420px 420px,
         radial-gradient(ellipse 14% 10% at 82% 88%, rgba(150, 105, 45, 0.12), transparent 70%),
         radial-gradient(ellipse 10% 8% at 18% 14%, rgba(150, 105, 45, 0.1), transparent 70%),
-        radial-gradient(ellipse at 50% 45%, transparent 60%, rgba(120, 85, 35, 0.22) 100%),
+        radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(120, 85, 35, 0.28) 100%),
         var(--grain),
         linear-gradient(var(--parchment), var(--parchment-deep));
-    background-blend-mode: normal, normal, normal, soft-light, normal;
+    background-blend-mode: normal, multiply, normal, normal, normal, soft-light, normal;
     color: var(--ink);
     font-size: var(--fs);
     line-height: 1.55;
@@ -1216,9 +1221,11 @@ body.is-ready .book-stage { opacity: 1; }
     height: 100%;
 }
 
+/* A faint trail that's always there, with a fresh step walking along it (so a still copy of
+   the page, as during a turn, still shows the trail). */
 .footprint {
     width: 8px;
-    opacity: 0;
+    opacity: 0.28;
     animation: footstep 9s linear infinite;
     animation-delay: calc(var(--i) * 0.9s);
 }
@@ -1227,10 +1234,10 @@ body.is-ready .book-stage { opacity: 1; }
 .footprint[data-side="l"] { transform: rotate(-8deg) scaleX(-1); }
 
 @keyframes footstep {
-    0% { opacity: 0; }
+    0% { opacity: 0.28; }
     3% { opacity: 0.95; }
-    35% { opacity: 0.55; }
-    55%, 100% { opacity: 0; }
+    35% { opacity: 0.6; }
+    55%, 100% { opacity: 0.28; }
 }
 
 /* ---------- Illuminated initials, sigils, tail ornaments ---------- */
@@ -1639,7 +1646,7 @@ body.is-ready .book-stage { opacity: 1; }
     transition: none !important;
 }
 
-.flap .footprint { opacity: 0.5; }
+.flap .footprint { opacity: 0.28; }
 
 /* =====================================================================
    Quests as chapters of the book
@@ -1744,7 +1751,7 @@ body.is-ready .book-stage { opacity: 1; }
 .book-stage { --r: calc(var(--notch) / 2); }
 
 .thumb-cuts {
-    --edge-w: 4px;
+    --edge-w: var(--tab-edge, 4px); /* (0 inside the WebGL scene: its page-edge blocks sit there) */
     position: absolute;
     inset: 0;
     z-index: 3;
@@ -1826,15 +1833,23 @@ body.is-ready .book-stage { opacity: 1; }
 .stack--right .thumb-tab .thumb-numeral { --nudge: calc(var(--stack-right, 0px) / -2 + 2px); }
 .stack--left .thumb-tab .thumb-numeral { --nudge: calc(var(--stack-left, 0px) / 2 - 2px); }
 
-.thumb-tab:not(.is-here):hover,
-.thumb-tab:focus-visible { filter: brightness(1.25) drop-shadow(0 0 4px rgba(230, 200, 118, 0.6)); }
-/* Hovering a hole lights its cut edge (only the curve: the shadow is pushed inward, so the
-   straight outer side never shows a line). */
-.thumb-hole.is-right:hover,
+/* Keyboard focus lights the tab, or the cut edge of the hole (no hover effect: the cursor is
+   enough). Only the curve lights up: the shadow is pushed inward, so the straight outer side never
+   shows a line. */
+.thumb-tab:focus-visible { outline: none; filter: brightness(1.25); }
 .thumb-hole.is-right:focus-visible { box-shadow: -1px 0 0 rgba(230, 200, 118, 0.95), -3px 0 6px rgba(230, 200, 118, 0.55); }
-.thumb-hole.is-left:hover,
 .thumb-hole.is-left:focus-visible { box-shadow: 1px 0 0 rgba(230, 200, 118, 0.95), 3px 0 6px rgba(230, 200, 118, 0.55); }
 .thumb-hole:focus-visible { outline: none; }
+/* Inside the WebGL scene a deeper tab is drawn further out, at its sheet's depth in the
+   page-edge block: the hole's click area reaches over the block too. */
+html.gl-active .thumb-hole::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+}
+html.gl-active .thumb-hole.is-right::before { left: 0; right: -24px; }
+html.gl-active .thumb-hole.is-left::before { left: -24px; right: 0; }
 
 /* On a chapter's own first page its tab is where you are: no click, a brighter numeral. */
 .thumb-tab.is-here {
@@ -1844,35 +1859,47 @@ body.is-ready .book-stage { opacity: 1; }
 
 .thumb-tab.is-here .thumb-numeral { color: #fff1c4; text-shadow: 0 0 6px rgba(240, 205, 120, 0.75), 0 1px 1px rgba(0, 0, 0, 0.6); }
 
-/* Hovering a hole or tab names its chapter (mouse only). */
-.thumb-tab::after,
-.thumb-hole::after {
-    content: attr(data-title);
-    position: absolute;
-    top: 50%;
-    padding: 0.35em 0.8em;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    background: linear-gradient(var(--parchment), var(--parchment-deep));
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
-    color: var(--ink);
-    font-family: 'Cinzel', serif;
-    font-size: 11px;
-    letter-spacing: 0.04em;
-    text-shadow: none;
-    white-space: nowrap;
-    opacity: 0;
+/* =====================================================================
+   Inside the WebGL scene (js/gl/): this book is the reading layer
+   ===================================================================== */
+
+/* html.gl-scene: full quality, the book leaves room for the desk below it.
+   html.gl-active: the scene is running. Then only this book's pages show (crisp, clickable,
+   focusable); the scene draws the boards, page edges, deeper thumb tabs, the desk and the room.
+   While pages move, the whole book is invisible (.gl-hidden) and the scene draws the turn from
+   this book's own leaf angles; when it lands these pages show again, identical to the scene's. */
+html.gl-scene .book-stage { padding-bottom: 9vh; }
+
+html.gl-active .backdrop,
+html.gl-active .ember-field,
+html.gl-active .dust,
+html.gl-active .candlelight,
+html.gl-active .opening-glow,
+html.gl-active .turn-shadow,
+html.gl-active .stack { display: none; }
+
+/* Boards (covers, endpapers) are drawn by the scene; the clasp stays clickable. */
+html.gl-active .leaf--board > .face { opacity: 0; }
+html.gl-active .page--right,
+html.gl-active .page--left { box-shadow: none; }
+html.gl-active .book.gl-hidden { opacity: 0; }
+/* While a cover isn't fully open (the closed book), the pages under it aren't seen. */
+html.gl-active .book.gl-covered .leaf:not(.leaf--board) { opacity: 0; }
+html.gl-active body { background: #0a0910; }
+
+/* The candle's light on the pages: one layer over the page area, multiplied, so this book's
+   pages and the scene's pages are lit the same way (no change when they swap). */
+.page-light {
+    position: fixed;
+    z-index: 2;
     pointer-events: none;
-    transform: translateY(-50%);
-    transition: opacity 0.2s ease;
+    mix-blend-mode: multiply;
+    /* Warm near the desk candle (lower left), a little darker away from it. Sized by the pages'
+       width (--lw), not the layer's: the layer reaches past the page edges (--pad on each side),
+       so the edge blocks and the tabs beyond the pages are lit like the pages. */
+    background:
+        radial-gradient(ellipse calc(var(--lw, 100%) * 0.95) 80% at calc(var(--pad, 0px) - var(--lw, 100%) * 0.06) 85%, rgb(255, 228, 186) 0%, rgb(250, 236, 214) 30%, rgba(250, 244, 234, 0) 62%),
+        radial-gradient(ellipse calc(var(--lw, 100%) * 0.8) 50% at 50% 48%, rgb(246, 240, 230) 0%, rgb(226, 218, 206) 100%);
+    will-change: transform;
 }
 
-.thumb-tab.is-right::after,
-.thumb-hole.is-right::after { right: calc(100% + 8px); }
-.thumb-tab.is-left::after,
-.thumb-hole.is-left::after { left: calc(100% + 8px); }
-
-@media (hover: hover) and (pointer: fine) {
-    .thumb-tab:not(.is-here):hover::after,
-    .thumb-hole:hover::after { opacity: 1; }
-}
