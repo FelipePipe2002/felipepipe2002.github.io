@@ -127,16 +127,21 @@
                 <h4>${esc(item.title)}</h4>
                 <p>${esc(item.organization)}</p>
                 <p class="entry-period">${esc(item.period)}</p>
+                ${item.details && item.details.length ? `<ul class="entry-details">${item.details.map(detail => `<li>${esc(detail)}</li>`).join('')}</ul>` : ''}
             </li>`;
     }
 
-    const TILTS = [-0.7, 0.5, -0.35, 0.65, -0.5, 0.4];
+    const TILTS = [-1.1, 0.8, -0.5, 1.2, -0.85, 0.6, -1.3, 0.95];
 
     function questCard(project, index, total) {
         const live = safeUrl(project.liveUrl);
+        // A scrap of paper pinned to the page: its own torn outline, tilt and markings.
+        const paper = art.scrap(index + 1);
+        const marks = ` quest--tone-${paper.tone}${paper.fold ? ` quest--fold-${paper.fold}` : ''}`;
         return `
-            <article class="quest" style="--tilt:${TILTS[index % TILTS.length]}deg">
-                <span class="quest-pin" aria-hidden="true"></span>
+            <div class="quest-sheet" style="--tilt:${TILTS[index % TILTS.length]}deg;--w:${paper.width}%;--shift:${paper.shift}em">
+            <span class="quest-pin" aria-hidden="true"></span>
+            <article class="quest${marks}" style="clip-path:${paper.clip}${paper.crease ? `;--crease:${paper.crease}%` : ''}">
                 ${art.emblem(project.emblem, 'emblem quest-emblem')}
                 <p class="quest-number">Quest ${index + 1} of ${total}</p>
                 <h3>${esc(project.name)}</h3>
@@ -148,7 +153,9 @@
                     </button>
                     ${live ? `<a class="quest-link" href="${esc(live)}"${linkAttributes(live)}>Live site &#8599;</a>` : ''}
                 </div>
-            </article>`;
+                ${paper.fold ? '<span class="quest-dogear" aria-hidden="true"></span>' : ''}
+            </article>
+            </div>`;
     }
 
     function buildChapters(profile, projects, readmes = {}) {

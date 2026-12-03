@@ -240,6 +240,40 @@
             </text>`);
     }
 
+    // ---------- A scrap of paper (the quest notes) ----------
+
+    // An irregular outline for a note, as a CSS polygon: a slightly wavy top, uneven sides and a
+    // torn bottom edge (its teeth vary), sometimes with a dog-eared corner. The same `seed`
+    // always gives the same scrap.
+    function scrap(seed) {
+        let s = seed * 9301 + 49297;
+        const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+        const pct = v => `${v.toFixed(2)}%`;
+        const pts = [];
+        const fold = rnd() < 0.4 ? (rnd() < 0.5 ? 'bl' : 'br') : null;
+        // Top: a cut edge that wanders a little.
+        for (let x = 0; x <= 100; x += 10) pts.push([x, rnd() * 0.9]);
+        // Right side: a few gentle steps.
+        for (let y = 8; y < 92; y += 14) pts.push([100 - rnd() * 0.7, y]);
+        // Bottom, right to left: torn, in small teeth (or straight up to a folded corner).
+        const torn = rnd() < 0.75;
+        const start = fold === 'br' ? 92 : 100;
+        const end = fold === 'bl' ? 8 : 0;
+        if (fold === 'br') pts.push(['calc(100% - 0.4px)', 'calc(100% - 15px)'], ['calc(100% - 15px)', '100%']);
+        for (let x = start; x >= end; x -= torn ? 2.2 + rnd() * 2 : 9) pts.push([x, torn ? 97.2 + rnd() * 2.8 : 99.3 + rnd() * 0.7]);
+        if (fold === 'bl') pts.push(['15px', '100%'], ['0.4px', 'calc(100% - 15px)']);
+        // Left side, bottom to top.
+        for (let y = 90; y > 8; y -= 13) pts.push([rnd() * 0.7, y]);
+        const poly = pts.map(([x, y]) => `${typeof x === 'number' ? pct(x) : x} ${typeof y === 'number' ? pct(y) : y}`).join(',');
+        return {
+            clip: `polygon(${poly})`, fold,
+            crease: rnd() < 0.35 ? (30 + rnd() * 40).toFixed(1) : null,
+            tone: Math.floor(rnd() * 3),            // fresh, aged or well yellowed
+            width: (96 + rnd() * 4).toFixed(1),     // % of the page's text width
+            shift: ((rnd() - 0.5) * 1.2).toFixed(2) // em, sideways from the middle
+        };
+    }
+
     // ---------- Cover and page ornaments ----------
 
     function flourish(className = 'flourish') {
@@ -301,6 +335,8 @@
     const EMBLEMS = {
         staff: ['M24 5 V44', 'M24 11 C33 12 33 18 24 20 C15 22 15 28 24 30 C33 32 33 37 24 39', 'M24 11 C22 8 26 6 28 8 C29 10 27 12 24 11', 'M20 44 H28'],
         d20: ['M24 4 L41 14 V34 L24 44 L7 34 V14 Z', 'M24 13 L35 31 H13 Z', 'M24 4 V13 M41 14 L35 31 M7 14 L13 31 M7 34 L13 31 M41 34 L35 31 M24 44 L13 31 M24 44 L35 31 M7 14 L24 13 M41 14 L24 13', 'M21 22.5 C21 20 25 20 25 22 C25 24 21 25 21 27 H25.5'],
+        anchor: ['M24 7 V41', 'M24 7 m-4 0 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0', 'M16 16 H32', 'M10 30 C11 38 18 42 24 42 C30 42 37 38 38 30', 'M10 30 L7 33 M10 30 L13 33 M38 30 L35 33 M38 30 L41 33'],
+        fortress: ['M9 43 V19 H14 V23 H19 V19 H24 V23 H29 V19 H34 V23 H39 V19 V43 Z', 'M19 43 V35 C19 30 29 30 29 35 V43', 'M24 19 V6 L33 9.5 L24 13', 'M14 29 V32 M34 29 V32'],
         purse: ['M17 17 C10 23 8 35 14 40 C18 43 30 43 34 40 C40 35 38 23 31 17 Z', 'M17 17 H31', 'M18 12 L24 17 L30 12', 'M24 26 V35 M21.5 28 C21.5 26 26.5 26 26.5 28.5 C26.5 31 21.5 30 21.5 32.5 C21.5 35 26.5 35 26.5 33'],
         orb: ['M24 7 A14 14 0 1 1 23.9 7', 'M13 38 H35 L32 44 H16 Z', 'M17 36 C20 34 28 34 31 36', 'M17 16 C19 13 22 12 25 12', 'M30 22 L31 19 L32 22 L35 23 L32 24 L31 27 L30 24 L27 23 Z'],
         tablet: ['M11 5 H37 A3 3 0 0 1 40 8 V40 A3 3 0 0 1 37 43 H11 A3 3 0 0 1 8 40 V8 A3 3 0 0 1 11 5 Z', 'M14 12 V21 M14 12 L19 16 M14 16 L19 20', 'M24 11 V22 M21 14 L27 19', 'M31 12 L34 21 L29 17', 'M14 29 H34 M14 34 H29 M14 38 H24'],
@@ -372,16 +408,64 @@
             <path d="M70 9 H190" stroke="rgba(255,235,200,.25)" stroke-width="0.6"/>`);
     }
 
-    const RAVEN_FLY_BODY = 'M14 22 C22 18 34 17 44 20 L51 18 L59 20.5 L51 23 C44 27 30 28 20 26 L7 31 L11 24 Z';
-    const RAVEN_WING_UP = 'M25 21 C26 11 35 4 47 1 C42 8 39 12 40 15 C37 15 35 18 34 21 Z';
-    const RAVEN_WING_DOWN = 'M25 23 C27 32 33 38 43 41 C39 34 37 30 38 27 C36 27 34 25 33 23 Z';
+    // ---------- The flying raven (send a raven): a side view, facing right ----------
+
+    // A heavy body with a thick, curved beak, a shaggy throat and a wedge-shaped tail.
+    const RAVEN_FLY_BODY = 'M10 44 L24 37 C30 33 40 31 50 31 C56 30 62 27 68 25 C72 22 77 22 80 24 L88 26.5 C91 27.3 92 28 91 28.6 L82 29.6 C80 31.5 77 33 73 34.5 C70 37 66 40 60 42 C52 45 42 46 34 45.5 L22 49 L10 49.5 L16 46.5 Z';
+    const RAVEN_FLY_BEAK = 'M79.5 24.2 L88 26.5 C91 27.3 92 28 91 28.6 L81.5 29 C80.6 27.5 80 26 79.5 24.2 Z';
+    // A wing from the shoulder (sx, sy): its arm reaches the wrist at `arm` degrees, the
+    // primaries fan out from the wrist around `hand` degrees, the secondaries hang behind the arm.
+    // (Angles in SVG degrees: 0 points right, -90 up.)
+    function ravenWing(sx, sy, arm, hand, { reach = 1, spread = 9 } = {}) {
+        const rad = d => d * Math.PI / 180;
+        const at = (x, y, deg, len) => [x + Math.cos(rad(deg)) * len, y + Math.sin(rad(deg)) * len];
+        const [wx, wy] = at(sx, sy, arm, 22 * reach);
+        const f = ([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+        // Five primaries: long, narrow, slightly apart at the tips (the raven's "fingers").
+        const tips = [];
+        for (let i = 0; i < 5; i++) {
+            const deg = hand - 2 * spread + i * spread;
+            const len = (30 - Math.abs(i - 3) * 3.2) * reach;
+            const [tx, ty] = at(wx, wy, deg, len);
+            const [b1x, b1y] = at(wx, wy, deg - 4, len * 0.82);
+            const [b2x, b2y] = at(wx, wy, deg + 4, len * 0.82);
+            tips.push({ tip: [tx, ty], a: [b1x, b1y], b: [b2x, b2y] });
+        }
+        // Outline: from behind the shoulder (the broad trailing edge of the secondaries) out to the
+        // wrist, round the primaries, and back along the leading edge, close to the arm.
+        const [lx, ly] = at(sx + 8, sy, arm, 9 * reach);
+        const side = arm < 0 ? 1 : -1; // (the trailing edge bulges away from the wingbeat)
+        const [mx, my] = [(sx - 24 + wx) / 2, (sy + wy) / 2];
+        let d = `M${f([sx - 24, sy + 2])} Q${f([mx - 9, my + side * 9])} ${f([(mx + wx) / 2 - 4, (my + wy) / 2 + side * 4])} L${f([wx - 3 * side, wy + 2])}`;
+        tips.forEach(t => { d += ` L${f(t.a)} L${f(t.tip)} L${f(t.b)}`; });
+        d += ` L${f([lx, ly])} L${f([sx + 9, sy + 1])} Z`;
+        // Feather lines on the hand (one per primary) and a covert line along the arm.
+        const lines = tips.map(t => `M${f([wx, wy])} L${f([(t.a[0] + t.b[0]) / 2, (t.a[1] + t.b[1]) / 2])}`).join(' ');
+        return { d, lines };
+    }
+    // Three poses of a wingbeat: raised, level, lowered (the near wing; the far wing a little
+    // behind it, darker).
+    const RAVEN_POSES = [
+        { near: ravenWing(54, 33, -96, -112, { reach: 1, spread: 8 }), far: ravenWing(60, 31, -84, -100, { reach: 0.85, spread: 7 }) },
+        { near: ravenWing(54, 33, -138, -152, { reach: 1.05, spread: 8 }), far: ravenWing(60, 31, -126, -142, { reach: 0.82, spread: 7 }) },
+        { near: ravenWing(54, 36, 96, 112, { reach: 0.92, spread: 8 }), far: ravenWing(60, 34, 108, 122, { reach: 0.7, spread: 7 }) }
+    ];
 
     function flyingRaven(className = 'flying-raven') {
-        return svg('0 0 64 44', className, `
-            <path class="wing wing--up" d="${RAVEN_WING_UP}" fill="currentColor"/>
-            <path class="wing wing--down" d="${RAVEN_WING_DOWN}" fill="currentColor"/>
+        const pose = (p, i) => `<g class="raven-pose raven-pose--${i}">
+                <path d="${p.far.d}" fill="#0a0806"/>
+                <path d="${p.near.d}" fill="currentColor"/>
+                <path d="${p.near.lines}" fill="none" stroke="#3b3530" stroke-width="0.7" stroke-linecap="round" opacity="0.8"/>
+            </g>`;
+        return svg('0 -20 100 100', className, `
+            <g class="raven-poses">${RAVEN_POSES.map(pose).join('')}</g>
             <path d="${RAVEN_FLY_BODY}" fill="currentColor"/>
-            <circle cx="49" cy="19.5" r="0.9" fill="#e6c876"/>`);
+            <path d="M20 47 L12 49 M22 46 L14 47.5 M24 45 L17 45.6" stroke="#3b3530" stroke-width="0.6" stroke-linecap="round"/>
+            <path d="${RAVEN_FLY_BEAK}" fill="#1e1a17"/>
+            <path d="M80.5 27.4 L89.5 27.6" stroke="#4a423c" stroke-width="0.5"/>
+            <path d="M80 24.4 C83 24.6 86 25.4 88 26.4" fill="none" stroke="#5a524b" stroke-width="0.6" opacity="0.8"/>
+            <circle cx="76.4" cy="26.3" r="1.25" fill="#0a0806"/>
+            <circle cx="76.8" cy="25.9" r="0.45" fill="#d8cdb8"/>`);
     }
 
     function letter(className = 'raven-letter') {
@@ -410,7 +494,7 @@
     }
 
     window.Portfolio.art = {
-        install, crest, flourish, headpiece, tailpiece, dropCap, sigil, emblem, doodle, footprintPath: FOOTPRINT,
+        install, crest, flourish, headpiece, tailpiece, dropCap, sigil, emblem, doodle, scrap, footprintPath: FOOTPRINT,
         candle, milestone, waxSeal, wand, flyingRaven, letter, constellation
     };
 })();

@@ -215,6 +215,16 @@ export async function startScene({ canvas }) {
         get spread() { return html.spread; },
         get htmlViewOn() { return htmlView; },
         get parallaxOn() { return parallax; },
+        // Where the library window is on screen (CSS px), or null if it's out of view.
+        windowPoint() {
+            if (!active) return null;
+            const v = library.windowCenter.clone();
+            library.group.localToWorld(v);
+            v.project(view.camera);
+            const x = (v.x + 1) / 2 * window.innerWidth;
+            const y = (1 - v.y) / 2 * window.innerHeight;
+            return x > -50 && x < window.innerWidth + 50 && y > -50 && y < window.innerHeight + 50 ? { x, y } : null;
+        },
         scene, view
     };
 }

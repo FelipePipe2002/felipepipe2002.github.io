@@ -1,0 +1,7 @@
+{
+  "id": "the-first-fortress",
+  "name": "The First Fortress",
+  "description": "3D isometric city-builder and tower-defense game in C++20 on a custom Vulkan renderer, with an HTML/CSS-style UI, event-driven audio, and an in-game command terminal",
+  "emblem": "fortress",
+  "context": "Personal project · in development"
+}

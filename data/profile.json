@@ -1,16 +1,17 @@
 {
   "name": "Felipe Manuel Bertoldi",
   "role": "Software Developer",
-  "tagline": "Systems Engineering Student",
-  "headline": "Building backend and full-stack software with Java, Spring Boot, Angular, and PostgreSQL.",
+  "tagline": "Systems Engineering · Thesis completed",
+  "headline": "Building backend systems and software in C++, Java and Spring Boot.",
   "location": "Tandil, Buenos Aires, Argentina",
-  "summary": "Systems engineering student with a strong foundation in software development and computational concepts. Experienced in teaching programming fundamentals as an assistant professor, with a focus on problem-solving, technical requirements, and collaborative engineering work.",
-  "currentFocus": "Applying engineering principles to deliver efficient, scalable software solutions while continuing to grow as a developer.",
+  "summary": "Software developer from Argentina, with the coursework and thesis of a Systems Engineering degree completed. C++ is my strongest language, from a game development internship and my own Vulkan engine, and I also build backend and full-stack software with Java, Spring Boot, Angular and PostgreSQL. I enjoy solving complex problems and understanding how systems work beneath the surface.",
+  "currentFocus": "Growing as a backend and C++ developer: reliable services, performance and software architecture.",
   "interests": [
     "Backend systems",
-    "Full-stack applications",
+    "Game development and graphics programming",
     "Algorithms and data structures",
-    "Game development with Unity"
+    "Simulation and systems design",
+    "Tabletop RPGs and worldbuilding"
   ],
   "contact": {
     "email": "felipemanu2015@gmail.com",
@@ -64,45 +65,61 @@
     {
       "title": "Main focus",
       "items": [
-        "I am mainly interested in backend development, databases, algorithms, and performance.",
-        "I enjoy working close to the logic of a system: data flow, rules, efficiency, and maintainable architecture."
+        "I enjoy building software that solves real problems, especially backend systems and application logic.",
+        "C++ is my strongest language, but I'm happy to work across technologies when a project calls for it.",
+        "I like understanding how systems work beneath the surface, not just making them work."
       ]
     },
     {
       "title": "Technologies I want to grow with",
       "items": [
-        "I am currently programming in C++ and learning more about Spring Boot.",
-        "Java and Spring Boot are the stack I am most interested in for backend work, together with database design and PostgreSQL."
+        "Modern C++ and systems programming: performance, concurrency and architecture.",
+        "Backend development: reliable services and well-designed APIs, with Java, Spring Boot and PostgreSQL.",
+        "Graphics programming and engine architecture, including Vulkan."
       ]
     },
     {
       "title": "How I work",
       "items": [
-        "I do not have a problem getting into something new, even if it belongs to another area.",
-        "With a short introduction and a clear objective, I am willing to jump in, learn what is needed, and get it done.",
-        "If the task is clear, I will get it done; the variable is how much I need to learn along the way."
+        "I like to understand the problem before jumping into the implementation.",
+        "I'm comfortable in existing codebases: investigating unfamiliar systems and learning what I need along the way.",
+        "I break complex problems into manageable pieces and improve them through iteration."
       ]
     },
     {
       "title": "Work preference",
       "items": [
-        "I am interested in full-time backend or software development roles.",
-        "Remote work is ideal, but I am also open to going to an office when needed."
+        "I'm looking for backend, software engineering and C++ development roles.",
+        "Remote work is ideal, but I'm also open to going to an office when needed."
       ]
     }
   ],
   "experience": [
     {
-      "title": "Assistant Professor of Programming 3",
+      "title": "Gaming Intern",
+      "organization": "Globant",
+      "period": "June 2025 - August 2025",
+      "details": [
+        "Technical training in professional C++ development",
+        "A terminal game mixing Minesweeper and Battleship, built with templates, smart pointers and multithreading"
+      ]
+    },
+    {
+      "title": "Teaching Assistant, Programming III",
       "organization": "Universidad Nacional del Centro de la Provincia de Buenos Aires",
-      "period": "May 2024 - July 2024"
+      "period": "May 2024 - July 2024",
+      "details": [
+        "Data structures, algorithmic complexity and recursion",
+        "Sorting, trees, graphs and hashing; backtracking and greedy algorithms",
+        "Thread synchronization"
+      ]
     }
   ],
   "education": [
     {
       "title": "Systems Engineering",
       "organization": "Universidad Nacional del Centro de la Provincia de Buenos Aires",
-      "period": "In progress"
+      "period": "Coursework and thesis completed"
     },
     {
       "title": "High School Diploma in Economics and Management",
