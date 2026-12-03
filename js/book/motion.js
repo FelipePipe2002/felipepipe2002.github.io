@@ -161,7 +161,7 @@
         backdrop.innerHTML = `
             ${twinkles}
             ${art.constellation()}
-            ${CANDLES.map(c => `<div class="float-candle" style="--x:${c.x}%;--y:${c.y}%;--s:${c.s};--d:${c.d}">${art.candle('candle')}</div>`).join('')}`;
+            ${CANDLES.map(c => `<div class="float-candle${c.s < 0.9 ? ' is-far' : ''}" style="--x:${c.x}%;--y:${c.y}%;--s:${c.s};--d:${c.d}">${art.candle('candle')}</div>`).join('')}`;
         root.prepend(backdrop);
 
         if (window.matchMedia('(hover: hover)').matches) {

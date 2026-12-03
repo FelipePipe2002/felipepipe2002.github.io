@@ -36,9 +36,11 @@
     // less than that lifts the page a little as a hint and lets it fall back.
     const WHEEL_PAGE = 100;
     const WHEEL_IDLE_MS = 280;      // a gesture ends after this long without wheel events
-    const WHEEL_MAX_PAGES = 3;      // one gesture (incl. trackpad momentum) turns at most this many
+    const WHEEL_AHEAD = 3;          // scrolling never gets more than this many pages ahead of the book
     const WHEEL_HINT_LIFT = 0.16;   // how far (of a full turn) the page lifts just before turning
 
+    const RIFFLE_MAX = 8;   // a jump turns at most this many real leaves...
+    const RIFFLE_HEAD = 3;  // ...this many from where it starts, the rest from where it lands
     const STACK_MAX = 8; // px of page edges visible beside the open book
     // A small doodle in the margin of each chapter's first page.
     const DOODLES = { about: 'quill', skills: 'potion', notes: 'candle', journey: 'compass', contact: 'stars' };
@@ -211,7 +213,7 @@
                 <div class="turn-shadow turn-shadow--left" aria-hidden="true"></div>
                 <div class="turn-shadow turn-shadow--right" aria-hidden="true"></div>
                 <div class="opening-glow" aria-hidden="true"></div>
-                <div class="candlelight" aria-hidden="true"></div>`;
+                <div class="candlelight" aria-hidden="true"><span></span></div>`;
             this.leafEls = Array.from(this.bookEl.querySelectorAll('.leaf'));
             this.overlays = Array.from(this.bookEl.querySelectorAll('.turn-shadow, .opening-glow'));
             // Elements that read per-frame values get them directly (not the whole book).
@@ -341,7 +343,9 @@
         }
 
         // The page-edge blocks show the tabs that no sheet on show carries: the sheets drawn are
-        // the open spread's (and, while turning, the target's) plus one beneath on each side.
+        // the open spread's plus one beneath on each side. While turning, they show everything
+        // past the near side's sheets (a riffle draws its waiting pages only when their turn
+        // comes); a tab on a sheet that is drawn covers its copy on the block exactly.
         updateStackTabs() {
             if (!this.stackTabEls.length) return;
             const to = this.flightTarget ?? this.spread;
@@ -352,7 +356,7 @@
             this.stackKey = key;
             this.stackTabEls.forEach(tab => {
                 const at = this.tabLeaf(this.indexChapters.find(chapter => chapter.id === tab.dataset.tab));
-                tab.hidden = tab.classList.contains('is-right') ? at < hi + 2 : at > lo - 2;
+                tab.hidden = tab.classList.contains('is-right') ? at < lo + 2 : at > hi - 2;
             });
         }
 
@@ -452,8 +456,15 @@
         startFlight(target) {
             const from = this.spread;
             const direction = Math.sign(target - from);
-            const count = Math.abs(target - from);
-            const leaves = Array.from({ length: count }, (_, k) => (direction > 0 ? from + k : from - 1 - k));
+            let leaves = Array.from({ length: Math.abs(target - from) }, (_, k) => (direction > 0 ? from + k : from - 1 - k));
+            // A long jump riffles only the first and last few leaves; the ones in between move
+            // straight to the other side while hidden (they'd fly past too fast to read anyway).
+            if (leaves.length > RIFFLE_MAX) {
+                const middle = leaves.slice(RIFFLE_HEAD, leaves.length - (RIFFLE_MAX - RIFFLE_HEAD));
+                middle.forEach(j => { this.angles[j] = direction > 0 ? -180 : 0; });
+                leaves = [...leaves.slice(0, RIFFLE_HEAD), ...leaves.slice(leaves.length - (RIFFLE_MAX - RIFFLE_HEAD))];
+            }
+            const count = leaves.length;
             const jump = count > 1;
             const stagger = jump ? Math.min(110, 650 / count) : 0;
             const now = performance.now();
@@ -474,9 +485,14 @@
                     duration: board ? BOARD_TURN_MS : (jump ? JUMP_TURN_MS : PAGE_TURN_MS),
                     ease: easeInOutCubic,
                     bend: board ? 0 : direction * BEND[jump ? 'jump' : this.bendMode],
-                    bendAngle: 0
+                    bendAngle: 0,
+                    // In a riffle, a leaf is drawn (and its bending copy made) only when its turn
+                    // comes, so a long jump doesn't build every page in between on its first frame.
+                    strips: board ? 0 : STRIPS[jump ? 'jump' : this.bendMode],
+                    hold: i > 1
                 });
-                if (!board) this.addFlap(this.leafEls[j], STRIPS[jump ? 'jump' : this.bendMode]);
+                if (i > 1) this.holding = true;
+                if (!board && i === 0) this.addFlap(this.leafEls[j], STRIPS[jump ? 'jump' : this.bendMode]);
             });
             this.requestTick();
         }
@@ -494,7 +510,17 @@
         tick(now) {
             this.frame = null;
             let running = false;
+            // Waiting leaves of a riffle stay hidden, except the next one (it lies on top).
+            let next = Infinity;
+            this.flights.forEach(flight => {
+                if (!flight.interactive && now - flight.start < flight.delay) next = Math.min(next, flight.delay);
+            });
+            this.holding = false;
             this.flights.forEach((flight, j) => {
+                const waiting = !flight.interactive && now - flight.start < flight.delay;
+                flight.hold = waiting && flight.delay > next;
+                if (flight.hold) this.holding = true;
+                if (!waiting && flight.strips && !this.leafEls[j].flaps) this.addFlap(this.leafEls[j], flight.strips);
                 if (flight.interactive) {
                     running = true;
                 } else {
@@ -522,6 +548,7 @@
                 this.removeFlap(this.leafEls[j]);
             });
             this.flights.clear();
+            this.holding = false;
             const landed = this.flightTarget ?? this.spread;
             this.flightTarget = null;
             this.flightDirection = null;
@@ -540,6 +567,7 @@
             this.frame = null;
             this.flights.forEach((_, j) => this.removeFlap(this.leafEls[j]));
             this.flights.clear();
+            this.holding = false;
             this.flightTarget = null;
             this.flightDirection = null;
             this.pending = null;
@@ -610,14 +638,22 @@
             });
             const dark = angles.map(a => 0.5 * (1 - Math.abs(Math.cos(a * Math.PI / 180))));
             const at = i => (i <= 0 ? dark[0] : i >= dark.length ? dark[dark.length - 1] : (dark[i - 1] + dark[i]) / 2);
-            // Shading lives on small empty overlay elements, so updating it every frame
-            // never makes the browser recheck the page text underneath.
+            // Shading lives on empty overlays: a flat tint plus a ramp (see .is-bending .shade),
+            // of which only opacity and a flip change, so the GPU never redraws anything; the
+            // pair adds up exactly to a gradient from a to b across the strip.
             [leaf.shades, ...flaps.map(flap => flap.shades)].forEach((shades, i) => {
-                const a = at(i).toFixed(3);
-                const b = at(i + 1).toFixed(3);
+                const a = at(i);
+                const b = at(i + 1);
+                const lo = Math.min(a, b);
+                const ramp = (Math.max(a, b) - lo) / (1 - lo);
                 shades.forEach(shade => {
-                    const toward = shade.parentElement.matches('.face--back, .flap-face--back') ? 'left' : 'right';
-                    setStyle(shade, 'background', `linear-gradient(to ${toward}, rgba(25, 15, 4, ${a}), rgba(25, 15, 4, ${b}))`);
+                    // A front face runs a -> b left to right, a back face right to left.
+                    if (shade.back === undefined) shade.back = shade.parentElement.matches('.face--back, .flap-face--back');
+                    const left = shade.back ? b : a;
+                    const right = shade.back ? a : b;
+                    setVar(shade, '--flat', lo.toFixed(3));
+                    setVar(shade, '--ramp', ramp.toFixed(3));
+                    setVar(shade, '--flip', left > right ? '-1' : '1');
                     setStyle(shade, 'opacity', '1');
                 });
             });
@@ -659,8 +695,14 @@
                 // (Doubled, so the page-edge blocks can sit between the boards and the paper.)
                 setStyle(leaf, 'zIndex', String(2 * (angle > -90 ? count - j : count + j) + (flight ? count * 4 : 0)));
                 // Only leaves near the open spread (or turning) are drawn; boards always are.
-                const near = Math.abs(j - this.spread) <= 1 || (this.flightTarget !== null && Math.abs(j - this.flightTarget) <= 1);
-                setStyle(leaf, 'visibility', flight || near || leaf.classList.contains('leaf--board') ? '' : 'hidden');
+                // (The target's sheets wait until a riffle reaches them: they'd show through the holes.)
+                const near = Math.abs(j - this.spread) <= 1 || (this.flightTarget !== null && !this.holding && Math.abs(j - this.flightTarget) <= 1);
+                const off = !((flight && !flight.hold) || near || leaf.classList.contains('leaf--board'));
+                setStyle(leaf, 'visibility', off ? 'hidden' : '');
+                if (leaf.off !== off) {
+                    leaf.off = off;
+                    leaf.classList.toggle('is-off', off); // pauses its animations (see book.css)
+                }
                 // The side facing away is hidden, so it can't be clicked or focused through the page
                 // in front (a turned right page's corner and hollows sit over the left page's).
                 const away = angle < -90;
@@ -706,14 +748,17 @@
 
             // Page edges: the read pages pile up on the left, the rest on the right.
             const read = clamp((p - 1) / Math.max(1, this.maxProgress - 2), 0, 1);
-            setVar(fx.stackLeft, '--stack-left', `${(read * STACK_MAX).toFixed(1)}px`);
-            setVar(fx.stackRight, '--stack-right', `${((1 - read) * STACK_MAX).toFixed(1)}px`);
+            // (Whole pixels: each change repaints the block, so it changes only now and then.)
+            setVar(fx.stackLeft, '--stack-left', `${Math.round(read * STACK_MAX)}px`);
+            setVar(fx.stackRight, '--stack-right', `${Math.round((1 - read) * STACK_MAX)}px`);
             // A stack only shows on a side that actually holds pages.
             // (It sits above the boards, so it shows only while a paper leaf lies flat on top of it.)
             setVar(fx.stackLeft, '--stack-left-on', mode === 'spread' && p >= 1.999 ? '1' : '0');
             setVar(fx.stackRight, '--stack-right-on', mode === 'single' || p <= this.maxProgress - 1.999 ? '1' : '0');
-            // The backdrop drifts with reading progress (only the backdrop reads this).
-            if (this.backdrop) setVar(this.backdrop, '--p', p.toFixed(2));
+            // The backdrop drifts with reading progress (only the backdrop reads this). It changes
+            // once per turn and the backdrop glides there (a transition), so the backdrop isn't
+            // restyled on every frame of a turn.
+            if (this.backdrop) setVar(this.backdrop, '--p', String(Math.round(p)));
         }
 
         onSpreadChange() {
@@ -774,8 +819,6 @@
             window.addEventListener('pointercancel', event => this.dragEnd(event));
         }
 
-        // Scrolling is an intent: one deliberate wheel or trackpad gesture turns one page.
-        // Trackpad momentum (a stream of shrinking events) doesn't turn more pages.
         // Scrolling turns pages by amount: every WHEEL_PAGE px is one page (stacking), and a
         // smaller scroll lifts the page a little as a hint, falling back if you stop short.
         handleWheel(event) {
@@ -797,17 +840,33 @@
                 this.dropWheelHint();
                 Object.assign(wheel, { direction, amount: 0, pages: 0 });
             }
-            if (wheel.pages >= WHEEL_MAX_PAGES) return; // momentum can't run away
 
+            // Keep scrolling and the pages keep turning, at the pace they turn: scroll that
+            // arrives while WHEEL_AHEAD pages are already on their way is dropped, so a fast
+            // flick or trackpad momentum doesn't pile up pages that keep turning after you stop.
             wheel.amount += Math.abs(delta);
-            while (wheel.amount >= WHEEL_PAGE && wheel.pages < WHEEL_MAX_PAGES) {
+            while (wheel.amount >= WHEEL_PAGE) {
+                if (wheel.hint === null && this.pagesAhead() >= WHEEL_AHEAD) {
+                    wheel.amount = 0;
+                    break;
+                }
                 wheel.amount -= WHEEL_PAGE;
                 wheel.pages++;
                 if (wheel.hint !== null) this.commitWheelHint(direction);
                 else this.turn(direction);
             }
-            if (wheel.pages >= WHEEL_MAX_PAGES) wheel.amount = 0;
             this.liftWheelHint(direction, wheel.amount / WHEEL_PAGE);
+        }
+
+        // Pages still on their way: turning leaves that haven't passed the middle, plus any waiting.
+        pagesAhead() {
+            const now = performance.now();
+            let ahead = 0;
+            this.flights.forEach(flight => {
+                if (flight.interactive || now - flight.start - flight.delay < flight.duration * 0.55) ahead++;
+            });
+            if (this.pending !== null) ahead += Math.abs(this.pending - (this.flightTarget ?? this.spread));
+            return ahead;
         }
 
         // The page lifts in proportion to how far the scroll got toward turning it.
