@@ -76,7 +76,9 @@ export function createLibrary(assets) {
         sky.uniforms.uTime.value = t;
     }
 
-    return { group, dust, update };
+    // (Where the window is, in the group's coordinates: the raven flies out through it.)
+    const windowCenter = new THREE.Vector3(WIN.x, WIN.y, WALL_Z + 10);
+    return { group, dust, update, windowCenter };
 }
 
 // Shelves of book spines (instanced: one draw call for all the books of a block).

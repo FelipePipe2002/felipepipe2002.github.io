@@ -1,10 +1,11 @@
 // Footsteps of unseen walkers wandering over the pages.
 //
-// The first time a page is seen it gets a random number of walkers (often none, now and then
-// up to three); each starts at an edge or simply somewhere on the page, wanders with no set
+// Walkers come over time while a page is on show (none the moment it opens; the first one to
+// five seconds later, then more now and then, at most three at once); each starts at an edge or
+// simply somewhere on the page, wanders with no set
 // route (a heading that drifts and curves, a pause now and then, turning back before an edge:
 // they never leave the page) and leaves alternating footprints that fade behind it, until it
-// stops. A walker that stops may be followed by another a while later.
+// stops.
 //
 // Walkers only walk on pages that are on show or turning (`track`): a page that turns away
 // keeps walking until the paper covers it, and freezes until it's seen again. The prints are
@@ -21,6 +22,7 @@
     const STRIDE = [13, 18];          // px per step
     const GAIT = 3.6;                 // px either side of the path
     const MARGIN = 14;                // px a walker keeps from the page's edges
+    const MAX_WALKERS = 3;            // on a page at once
 
     // The footprint, drawn once (toes up); the scene uses the same image.
     const sprite = document.createElement('canvas');
@@ -41,17 +43,14 @@
     let frame = null;
     let last = 0;
 
-    // How many walkers a page gets: none on many pages, a few on some.
-    function walkerCount() {
-        const r = Math.random();
-        return r < 0.45 ? 0 : r < 0.75 ? 1 : r < 0.92 ? 2 : 3;
-    }
+    // Walkers come over time while a page is on show: the first a while after it opens, then
+    // more now and then, never more than MAX_WALKERS at once; each walks a while and stops.
+    const nextArrival = state => state.clock + (state.walkers.length ? random(3, 10) : random(1.5, 7));
 
     function stateOf(page) {
         let state = states.get(page);
         if (!state) {
-            state = { clock: 0, walkers: [], prints: [], spawns: [], canvas: null, drawn: false };
-            for (let i = walkerCount(); i > 0; i--) state.spawns.push(random(0.3, 6));
+            state = { clock: 0, walkers: [], prints: [], next: random(1, 5), canvas: null, drawn: false };
             states.set(page, state);
         }
         return state;
@@ -106,19 +105,15 @@
         });
         // Now and then it stops for a moment; at the end of its walk, for good.
         walker.next = state.clock + (Math.random() < 0.05 ? random(0.9, 2.2) : random(STEP[0], STEP[1]));
-        if (--walker.steps <= 0) {
-            state.walkers.splice(state.walkers.indexOf(walker), 1);
-            if (Math.random() < 0.4) state.spawns.push(state.clock + random(3, 10));
-        }
+        if (--walker.steps <= 0) state.walkers.splice(state.walkers.indexOf(walker), 1);
     }
 
     function update(page, state, dt) {
         state.clock += dt;
-        state.spawns = state.spawns.filter(at => {
-            if (state.clock < at) return true;
-            spawn(page, state);
-            return false;
-        });
+        if (state.clock >= state.next) {
+            if (state.walkers.length < MAX_WALKERS) spawn(page, state);
+            state.next = nextArrival(state);
+        }
         state.walkers.slice().forEach(walker => {
             if (state.clock >= walker.next) stepWalker(page, state, walker);
         });

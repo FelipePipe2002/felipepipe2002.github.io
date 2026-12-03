@@ -101,6 +101,7 @@
             this.bookEl = this.root.querySelector('.book');
             this.spellLayer = this.root.querySelector('.spell-layer');
             this.backdrop = motion.createBackdrop(this.root);
+            this.motes = motion.createMotes(this.stage);
             motion.bindCandlelight(this.bookEl);
             // Pages ink in the first time they are opened (not after a resize rebuild).
             this.inkEnabled = !util.prefersReducedMotion();

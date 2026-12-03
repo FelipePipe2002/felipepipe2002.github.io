@@ -594,24 +594,32 @@ export function createBook({ assets, renderer, html }) {
         // (The HTML book re-paginated meanwhile: the scene builds a new 3D book for it.)
         if (disposed || !front || !coverIn || !backIn || !back) return;
         // The cover as its intro begins (nothing written or tooled yet), and where its letters are.
+        // (Only an extra: if the HTML book is rebuilt meanwhile, or anything else goes wrong, the
+        // cover simply shows as it ends.)
         const coverFace = faceEl(0, 'front');
-        const firstCanvas = await snapshotFace(coverFace, { scale: captures.SCALE, first: true });
-        if (disposed) return;
-        const firstTexture = new THREE.CanvasTexture(firstCanvas);
-        firstTexture.colorSpace = THREE.SRGBColorSpace;
-        const nameEl = coverFace.querySelector('.cover-name');
-        coverIntro.set(wear.apply(firstTexture), {
-            rects: measureFace(coverFace, '.ink-letter'),
-            chars: [...coverFace.querySelectorAll('.ink-letter')].map(el => el.textContent),
-            style: nameEl ? getComputedStyle(nameEl) : null,
-            size: [coverFace.offsetWidth, coverFace.offsetHeight]
-        }, measureFace(coverFace, '.cover-crest')[0]);
-        firstTexture.dispose();
+        try {
+            const firstCanvas = coverFace?.isConnected ? await snapshotFace(coverFace, { scale: captures.SCALE, first: true }) : null;
+            if (disposed) return;
+            if (firstCanvas && coverFace.isConnected) {
+                const firstTexture = new THREE.CanvasTexture(firstCanvas);
+                firstTexture.colorSpace = THREE.SRGBColorSpace;
+                const nameEl = coverFace.querySelector('.cover-name');
+                coverIntro.set(wear.apply(firstTexture), {
+                    rects: measureFace(coverFace, '.ink-letter'),
+                    chars: [...coverFace.querySelectorAll('.ink-letter')].map(el => el.textContent),
+                    style: nameEl ? getComputedStyle(nameEl) : null,
+                    size: [coverFace.offsetWidth, coverFace.offsetHeight]
+                }, measureFace(coverFace, '.cover-crest')[0]);
+                firstTexture.dispose();
+            }
+        } catch (error) {
+            console.warn('[book3d] cover intro skipped:', error);
+        }
         coverFront.map = wear.apply(front);
         coverInside.map = coverIn;
         backInside.map = backIn;
         backOutside.map = wear.apply(back);
-        backCrest.set(measureFace(faceEl(LEAVES - 1, 'back'), '.back-crest')[0]);
+        try { backCrest.set(measureFace(faceEl(LEAVES - 1, 'back'), '.back-crest')[0]); } catch { /* (rebuilt meanwhile) */ }
         [coverFront, coverInside, backInside, backOutside].forEach(m => { m.needsUpdate = true; });
         preload(true);
         setTimeout(() => {
