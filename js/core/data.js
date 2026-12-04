@@ -42,9 +42,9 @@
             throw new Error(`project.json in "${folder}" needs id, name and description`);
         }
         if (project.id !== project.id.toLowerCase()) {
-            console.warn(`Project id "${project.id}" should be lowercase (terminal commands are lowercased).`);
+            console.warn(`Project id "${project.id}" should be lowercase.`);
         }
-        return { ...project, folder, basePath: `${DATA_ROOT}/projects/${folder}/` };
+        return { ...project, basePath: `${DATA_ROOT}/projects/${folder}/` };
     }
 
     async function fetchProjects() {

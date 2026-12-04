@@ -60,7 +60,7 @@ function skyAt(h) {
 }
 
 export function createLibrary(assets, { ambient, skyLight, scene } = {}) {
-    const { materials, textures, canvasTexture } = assets;
+    const { textures, canvasTexture } = assets;
     const group = new THREE.Group();
 
     // ---------- the wall: stone, in bays between pilasters, with an oak wainscot ----------
@@ -96,7 +96,7 @@ export function createLibrary(assets, { ambient, skyLight, scene } = {}) {
     rail.position.set(0, -1140, WALL_Z + 50);
     group.add(wainscot, rail);
 
-    group.add(bookcase(-3300, -1150, WALL_Z + 150, materials, assets));
+    group.add(bookcase(-3300, -1150, WALL_Z + 150, assets));
 
     // ---------- the window: a pointed arch of leaded glass, the sky behind it ----------
 
@@ -596,7 +596,8 @@ function createGhost(canvasTexture) {
 // A tall oak bookcase: a dark back, thick sides on plinths, a moulded cornice, shelves with a
 // front lip; on them books of many sizes and colours, most upright, some leaning, now and then
 // a small stack lying flat; gilt bands on their spines (instanced: a few draw calls in all).
-function bookcase(x0, x1, z, materials, assets) {
+function bookcase(x0, x1, z, assets) {
+    const { materials, leatherNormal } = assets;
     const group = new THREE.Group();
     const oak = assets.pbr('dark_wood', [2, 1], { color: 0x6a4a34, normalScale: 1.2, roughness: 0.65 });
     const back = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 2900, 10), assets.pbr('dark_wood', [3, 3], { color: 0x2a1c14, normalScale: 0.8, roughness: 0.8 }));
@@ -653,7 +654,7 @@ function bookcase(x0, x1, z, materials, assets) {
             x += w + (lean ? h * 0.4 : 1.2);
         }
     }
-    const leather = new THREE.MeshStandardMaterial({ roughness: 0.75, normalMap: materials.leather.normalMap, normalScale: new THREE.Vector2(0.8, 0.8) });
+    const leather = new THREE.MeshStandardMaterial({ roughness: 0.75, normalMap: leatherNormal, normalScale: new THREE.Vector2(0.8, 0.8) });
     const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), leather, books.length);
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();

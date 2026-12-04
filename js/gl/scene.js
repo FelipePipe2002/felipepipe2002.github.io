@@ -20,27 +20,51 @@ const FOG = 0x0a0910;
 const root = document.documentElement;
 
 export async function startScene({ canvas }) {
+    const signal = window.Portfolio.bookExit.signal;
     const loader = showLoader();
+    signal.addEventListener('abort', () => {
+        // Until the renderer exists, the kept context belongs directly to this canvas.
+        canvas.keptContext?.getExtension('WEBGL_lose_context')?.loseContext();
+        loader.remove();
+        canvas.remove();
+    }, { once: true });
     try {
-        const scene = await buildScene(canvas, loader);
+        const scene = await buildScene(canvas, loader, signal);
+        signal.throwIfAborted();
         loader.finish();
         return scene;
     } catch (error) {
         loader.remove();
+        if (signal.aborted) return null;
         throw error;
     }
 }
 
-async function buildScene(canvas, loader) {
+async function buildScene(canvas, loader, signal) {
     const html = await window.Portfolio.bookReady;
     if (!html) throw new Error('The HTML book is unavailable');
     await document.fonts.ready;
     // Keep the room, desk and book builds in separate tasks behind the loading screen.
-    const { yieldToMain } = window.Portfolio.util;
+    const yieldToMain = async () => {
+        await window.Portfolio.util.yieldToMain();
+        signal.throwIfAborted();
+    };
     loader.phase(2, 'Building the library…');
     await yieldToMain();
 
     const view = createRenderer(canvas);
+    let book = null;
+    let pageLight = null;
+    let sceneReady = false;
+    let active = false;     // the scene is drawing (two-page layout, not the HTML view)
+    signal.addEventListener('abort', () => {
+        sceneReady = active = false;
+        view.stop();
+        book?.dispose();
+        view.renderer.dispose();
+        if (!view.gl.isContextLost()) view.renderer.forceContextLoss();
+        pageLight?.remove();
+    }, { once: true });
     const assets = createAssets(view.renderer);
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(FOG);
@@ -59,15 +83,12 @@ async function buildScene(canvas, loader) {
     scene.add(library.group, desk.group, desk.light);
 
     // The candle's light on the pages, over both the HTML pages and the 3D ones.
-    const pageLight = document.createElement('div');
+    pageLight = document.createElement('div');
     pageLight.className = 'page-light';
     pageLight.setAttribute('aria-hidden', 'true');
     document.body.appendChild(pageLight);
 
-    let book = null;
     let introPlayed = false;
-    let sceneReady = false;
-    let active = false;     // the scene is drawing (two-page layout, not the HTML view)
     let htmlView = false;   // the HTML book shown on its own (dev)
 
     // ---------- the 3D book follows the HTML book (rebuilt when it re-paginates) ----------
@@ -82,6 +103,7 @@ async function buildScene(canvas, loader) {
         scene.add(book.group);
         layout();
         await book.start();
+        if (signal.aborted) return;
         if (introPlayed) book.playIntro(true); // (a rebuilt book: the cover's intro has played)
     }
 
@@ -168,7 +190,7 @@ async function buildScene(canvas, loader) {
     // window ledge answer a click (anywhere that isn't the book's own pages or controls).
     const ndc = new THREE.Vector2();
     const onDesk = event => {
-        if (!active || event.target.closest?.('.leaf, button, a, input, .gpu-note, .key-hint')) return null;
+        if (!active || window.Portfolio.leavingForCV || event.target.closest?.('.leaf, button, a, input, .gpu-note, .key-hint')) return null;
         ndc.set((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1);
         return desk.pick(ndc, view.camera) || library.pick(ndc, view.camera);
     };
@@ -176,6 +198,20 @@ async function buildScene(canvas, loader) {
         const hit = onDesk(event);
         if (hit) hit.act();
     });
+    desk.onScroll = scroll => {
+        const { min, max } = new THREE.Box3().setFromObject(scroll);
+        const corners = [];
+        for (const x of [min.x, max.x]) {
+            for (const y of [min.y, max.y]) {
+                for (const z of [min.z, max.z]) corners.push(new THREE.Vector3(x, y, z).project(view.camera));
+            }
+        }
+        const xs = corners.map(p => (p.x + 1) * window.innerWidth / 2);
+        const ys = corners.map(p => (1 - p.y) * window.innerHeight / 2);
+        const x = Math.min(...xs);
+        const y = Math.min(...ys);
+        window.Portfolio.openPlainCV({ x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y });
+    };
     let hovering = false;
     window.addEventListener('pointermove', event => {
         const over = !!onDesk(event);
@@ -272,6 +308,7 @@ async function buildScene(canvas, loader) {
     loader.phase(3, 'Preparing the covers and room textures…');
     await yieldToMain();
     await Promise.all([assets.loaded(), makeBook()]);
+    signal.throwIfAborted();
     // Compile every shader now (a turning sheet included), not on the frame something first appears.
     const cool = book.warmUp();
     // (three.js compiles only what's visible, and the browser finishes a shader only when it
@@ -282,13 +319,13 @@ async function buildScene(canvas, loader) {
     scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } });
     await warmScene(scene, view, book.introTextures(), yieldToMain, loader);
     hidden.forEach(o => { o.visible = false; });
-    setTimeout(cool, 1500);
+    setTimeout(() => { if (!signal.aborted) cool(); }, 1500);
     sceneReady = true;
     setActive(html.layout.mode === 'spread');
     book.playIntro(); // the cover's name writes itself, its tooling draws in
     introPlayed = true;
 
-    // ---------- control (the prototype's keys and the dev bridge) ----------
+    // ---------- browser test controls ----------
 
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     async function settle(maxMs = 10000) {
@@ -409,7 +446,8 @@ function showLoader() {
         </div>
         <p class="gl-loader-title">Lighting the candles…</p>
         <progress class="gl-loader-progress" max="5" value="0" aria-label="Library setup"></progress>
-        <p class="gl-loader-phase" role="status" aria-atomic="true">Typesetting the grimoire…</p>`;
+        <p class="gl-loader-phase" role="status" aria-atomic="true">Typesetting the grimoire…</p>
+        <a class="loader-cv-link" href="cv.html" data-plain-cv>Skip to plain CV</a>`;
     const progress = el.querySelector('progress');
     const status = el.querySelector('.gl-loader-phase');
     let completed = 0;
@@ -424,6 +462,7 @@ function showLoader() {
         },
         finish() {
             progress.value = progress.max;
+            el.inert = true;
             el.classList.add('is-done');
             setTimeout(() => el.remove(), 700);
         },

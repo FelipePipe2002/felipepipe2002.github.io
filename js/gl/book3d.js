@@ -24,7 +24,7 @@ const TAB_SLOTS = 6;
 const DEG = Math.PI / 180;
 
 export function createBook({ assets, renderer, html }) {
-    const { materials } = assets;
+    const { materials, leatherNormal } = assets;
     const stageEl = html.stage;
     const leafEls = html.leafEls;
     const W = parseFloat(stageEl.style.getPropertyValue('--page-w'));
@@ -166,8 +166,8 @@ export function createBook({ assets, renderer, html }) {
     boardGeometry.translate((W + OV) / 2, 0, 0);
     const sides = litByPage(materials.leatherDark.clone());
     const wear = wearTextures(assets, W + OV, H + 2 * OV);
-    const outerCover = () => new THREE.MeshStandardMaterial({ normalMap: materials.leather.normalMap, normalScale: new THREE.Vector2(2.6, 2.6), roughnessMap: wear.roughness, roughness: 1 });
-    const inside = () => new THREE.MeshStandardMaterial({ normalMap: materials.leather.normalMap, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.9 });
+    const outerCover = () => new THREE.MeshStandardMaterial({ normalMap: leatherNormal, normalScale: new THREE.Vector2(2.6, 2.6), roughnessMap: wear.roughness, roughness: 1 });
+    const inside = () => new THREE.MeshStandardMaterial({ normalMap: leatherNormal, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.9 });
     const coverFront = outerCover();
     const coverIntro = introCover(coverFront);
     const coverInside = litByPage(inside());

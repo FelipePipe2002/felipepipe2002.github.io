@@ -1,6 +1,6 @@
 // Textures and materials for the WebGL scene.
-// Photo textures are CC0 from Poly Haven (assets/textures/CREDITS.md); a few small ones (glow,
-// flame, page edges, feather) are drawn on canvases here.
+// Photo textures are CC0 from Poly Haven (assets/textures/CREDITS.md). The glow and flame
+// are drawn on canvases here.
 
 import * as THREE from 'three';
 
@@ -24,10 +24,10 @@ export function createAssets(renderer) {
     }
 
     // A CC0 set: colour, surface relief (normal map) and roughness.
-    function pbr(name, repeat, { color = 0xffffff, normalScale = 1, roughness = 1, metalness = 0, map = true } = {}) {
+    function pbr(name, repeat, { color = 0xffffff, normalScale = 1, roughness = 1, metalness = 0 } = {}) {
         return new THREE.MeshStandardMaterial({
             color,
-            map: map ? tex(`${name}_diff.jpg`, { srgb: true, repeat }) : null,
+            map: tex(`${name}_diff.jpg`, { srgb: true, repeat }),
             normalMap: tex(`${name}_nor_gl.jpg`, { repeat }),
             normalScale: new THREE.Vector2(normalScale, normalScale),
             roughnessMap: tex(`${name}_rough.jpg`, { repeat }),
@@ -70,48 +70,10 @@ export function createAssets(renderer) {
         g.fill();
     });
 
-    // Page edges seen beside the open book: cream leaves with worn gilding (about a pixel each).
-    const edge = canvasTexture(256, 512, (g, w, h) => {
-        for (let x = 0; x < w; x += 2) {
-            g.fillStyle = x % 4 ? '#efe2bd' : '#c6aa6a';
-            g.fillRect(x, 0, 2, h);
-        }
-        for (let i = 0; i < 900; i++) {
-            g.fillStyle = `rgba(${150 + Math.random() * 60},${110 + Math.random() * 40},40,${Math.random() * 0.25})`;
-            g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 3, 4 + Math.random() * 40);
-        }
-    });
-    edge.wrapS = THREE.RepeatWrapping;
-
-    const feather = canvasTexture(64, 512, (g, w, h) => {
-        g.strokeStyle = 'rgba(70,52,38,1)';
-        g.lineWidth = 3;
-        g.beginPath();
-        g.moveTo(w / 2, h);
-        g.lineTo(w / 2, 10);
-        g.stroke();
-        for (let y = 30; y < h * 0.8; y += 3) {
-            const len = Math.sin((y / (h * 0.8)) * Math.PI) * (w * 0.46);
-            g.strokeStyle = `rgba(${225 - y * 0.1},${215 - y * 0.12},${200 - y * 0.15},0.9)`;
-            g.lineWidth = 1.5;
-            g.beginPath();
-            g.moveTo(w / 2, y);
-            g.lineTo(w / 2 - len, y - 14);
-            g.moveTo(w / 2, y);
-            g.lineTo(w / 2 + len * 0.8, y - 12);
-            g.stroke();
-        }
-    });
-
+    const leatherNormal = tex('leather_white_nor_gl.jpg', { repeat: [2, 3] });
     const materials = {
-        leather: pbr('leather_white', [2, 3], { color: 0x2f4688, normalScale: 1.6 }),
         leatherDark: pbr('leather_white', [2, 3], { color: 0x1d2a52, normalScale: 1.6 }),
-        brass: pbr('green_metal_rust', [0.5, 0.5], { color: 0xe0b862, metalness: 0.85, roughness: 0.9, normalScale: 1.2 }),
-        wood: pbr('dark_wood', [4, 2], { color: 0xb59a82 }),
-        woodStand: pbr('dark_wood', [2, 1], { color: 0x8a6e58 }),
-        stone: pbr('rustic_stone_wall', [7, 5], { color: 0x6f665c, normalScale: 1.2 }),
-        blotter: pbr('leather_white', [2, 1], { color: 0x2a3a2c, normalScale: 1.2 }),
-        edge: new THREE.MeshStandardMaterial({ map: edge, metalness: 0.35, roughness: 0.55 })
+        brass: pbr('green_metal_rust', [0.5, 0.5], { color: 0xe0b862, metalness: 0.85, roughness: 0.9, normalScale: 1.2 })
     };
     materials.brass.side = THREE.DoubleSide; // corner caps are mirrored copies
 
@@ -141,9 +103,9 @@ export function createAssets(renderer) {
     room.dispose();
 
     return {
-        tex, pbr, canvasTexture, materials,
+        pbr, canvasTexture, materials, leatherNormal,
         env: materials.brass.envMap, // (the warm room the glossy things reflect)
-        textures: { glow, flame, edge, feather },
+        textures: { glow, flame },
         maxAniso,
         loaded: () => Promise.all(pending)
     };

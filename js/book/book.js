@@ -137,10 +137,13 @@
             this.inkEnabled = !util.calmEffects();
 
             await Promise.all([this.loadFonts(), this.loadProjects()]);
+            const exit = window.Portfolio.bookExit.signal;
+            if (exit.aborted) return;
             let chunk = performance.now();
             for (const _ of this.buildSteps()) {
                 if (performance.now() - chunk < 8) continue;
                 await util.yieldToMain();
+                if (exit.aborted) return;
                 chunk = performance.now();
             }
             this.bindEvents();
@@ -1042,12 +1045,12 @@
             // Before the first routing the URL still holds the requested chapter.
             if (!this.routed) return;
             this.announceSpread();
-            const visible = this.visiblePages(this.spread).map(index => this.pages[index]).filter(page => page && page.kind === 'chapter');
+            const visible = this.visiblePages(this.spread).map(index => this.pages[index]).filter(Boolean);
             // Keep the URL's chapter while it is still on the open spread (e.g. a quest that
             // shares a spread with the end of the Quest Log); otherwise use the right-hand page.
             const current = decodeURIComponent(location.hash.slice(1));
-            if (visible.some(page => page.chapterId === current)) return;
-            const chapterPage = visible[visible.length - 1];
+            if (visible.some(page => (page.chapterId || page.kind) === current)) return;
+            const chapterPage = visible.findLast(page => page.kind === 'chapter');
             const hash = chapterPage ? `#${chapterPage.chapterId}` : '';
             if (decodeURIComponent(location.hash) !== hash) {
                 history.replaceState(history.state, '', hash || location.pathname + location.search);
@@ -1127,6 +1130,7 @@
         // Scrolling turns pages: WHEEL_PAGE px is one page, a smaller scroll lifts the page as a
         // preview (falling back if you stop short), and one push never turns more than one.
         handleWheel(event) {
+            if (window.Portfolio.leavingForCV) return;
             this.keyboardTurn = false;
             if (event.ctrlKey) return; // pinch-zoom on trackpads
             const scroller = event.target.closest?.('.page-body--scroll');
@@ -1361,6 +1365,7 @@
         }
 
         handleKey(event) {
+            if (window.Portfolio.leavingForCV) return;
             if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey
                 || event.target.closest?.('input, textarea, select, [contenteditable]')) return;
             if (!event.repeat) this.handleEggKey(event.key);
@@ -1517,11 +1522,11 @@
 
         // ---------- routing ----------
 
-        // #about, #skills… open the book at a chapter; #project/<id> opens a project.
-        // Also runs on Back/Forward: the book turns to the chapter or quest in the URL.
+        // The URL can name a chapter or the front matter that the CV returns to.
         route({ initial = false } = {}) {
             const hash = decodeURIComponent(location.hash.slice(1));
-            const target = hash ? this.progressForChapter(hash) : null;
+            const front = hash === 'title' || hash === 'contents' ? this.pages.findIndex(page => page.kind === hash) : -1;
+            const target = front >= 0 ? this.progressForPage(front) : hash ? this.progressForChapter(hash) : null;
             if (initial) this.goTo(target ?? 0, { instant: true });
             else if (target !== null) this.goTo(target);
         }
