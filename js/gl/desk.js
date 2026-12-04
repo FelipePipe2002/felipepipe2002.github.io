@@ -4,7 +4,7 @@
 // hourglass whose sand shows how far through the book the reader is. Everything sits on a soft
 // contact shadow, cast away from the candle. Positions follow the book's size (layout).
 //
-// Easter eggs (see TODO.md): click the d20 and a spell ("Depulso") throws it at the book: it
+// Easter eggs (listed in the project notes): click the d20 and a spell ("Depulso") throws it at the book: it
 // bounces off the book and the desk, rolls to a stop, and its number is spoken over it; click the
 // quill and "Wingardium Leviosa" lifts it out of the inkwell for a while; click the candle to snuff
 // it out and light it again, the hourglass to turn it over (its sand then runs back down).
