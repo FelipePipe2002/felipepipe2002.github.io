@@ -1,7 +1,8 @@
 // Footsteps of unseen walkers wandering over the pages.
 //
 // Walkers come over time while a page is on show (none the moment it opens; the first one to
-// five seconds later, then more now and then, at most three at once); each starts at an edge or
+// five seconds later, then more now and then, at most three at once on the pages on show
+// together); each starts at an edge or
 // simply somewhere on the page, wanders with no set
 // route (a heading that drifts and curves, a pause now and then, turning back before an edge:
 // they never leave the page) and leaves alternating footprints that fade behind it, until it
@@ -11,7 +12,7 @@
 // keeps walking until the paper covers it, and freezes until it's seen again. The prints are
 // drawn on a canvas inside the page (the HTML book); the WebGL scene draws the same prints,
 // from `prints(page)`, on its 3D pages while they turn, so they carry on there unbroken.
-// Nothing walks when the visitor prefers reduced motion.
+// Nothing walks when the visitor prefers reduced motion, nor in soft quality.
 (() => {
     const { util, art } = window.Portfolio;
 
@@ -22,7 +23,7 @@
     const STRIDE = [13, 18];          // px per step
     const GAIT = 3.6;                 // px either side of the path
     const MARGIN = 14;                // px a walker keeps from the page's edges
-    const MAX_WALKERS = 3;            // on a page at once
+    const MAX_WALKERS = 3;            // at once, on all the pages on show together
 
     // The footprint, drawn once (toes up); the scene uses the same image.
     const sprite = document.createElement('canvas');
@@ -108,10 +109,14 @@
         if (--walker.steps <= 0) state.walkers.splice(state.walkers.indexOf(walker), 1);
     }
 
-    function update(page, state, dt) {
+    // `walking`: how many walk on all the pages on show (a spread holds at most MAX_WALKERS).
+    function update(page, state, dt, walking) {
         state.clock += dt;
         if (state.clock >= state.next) {
-            if (state.walkers.length < MAX_WALKERS) spawn(page, state);
+            if (walking.count < MAX_WALKERS) {
+                spawn(page, state);
+                walking.count++;
+            }
             state.next = nextArrival(state);
         }
         state.walkers.slice().forEach(walker => {
@@ -163,10 +168,12 @@
         last = now;
         // (While the scene draws a turn, the HTML pages are hidden: no need to paint them.)
         const hidden = !!document.querySelector('.book.gl-hidden');
+        const walking = { count: 0 };
+        tracked.forEach(page => { if (page.isConnected) walking.count += stateOf(page).walkers.length; });
         tracked.forEach(page => {
             if (!page.isConnected) return;
             const state = stateOf(page);
-            update(page, state, dt);
+            update(page, state, dt, walking);
             if (!hidden) draw(page, state);
         });
         if (tracked.size) frame = requestAnimationFrame(tick);
@@ -176,7 +183,7 @@
     window.Portfolio.walkers = {
         // The pages on show or turning: they walk; the rest wait.
         track(pages) {
-            if (util.prefersReducedMotion()) pages = new Set();
+            if (util.calmEffects()) pages = new Set();
             tracked = pages;
             if (tracked.size && !frame) frame = requestAnimationFrame(tick);
         },

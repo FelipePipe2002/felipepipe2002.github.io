@@ -22,6 +22,7 @@ export function createCaptures({ html, renderer, assets }) {
     const jobs = [];
     let capturing = false;
     let moving = false;        // leaves are moving (background captures wait)
+    let stillSince = 0;        // when they last stopped
     let disposed = false;
     const retries = new Map(); // key -> times retaken because its fonts hadn't applied
     const faceEl = (j, side) => leafEls[j].querySelector(side === 'front' ? ':scope > .face--front' : ':scope > .face--back');
@@ -36,12 +37,16 @@ export function createCaptures({ html, renderer, assets }) {
     function enqueue(job, urgent) {
         if (urgent) jobs.unshift(job);
         else jobs.push(job);
-        pump();
+        // (Started after this task, never inside it: a capture asked for while a frame is being
+        // drawn would make that frame late.)
+        setTimeout(pump, 0);
     }
     async function pump() {
         if (capturing || !jobs.length || disposed) return;
         const job = jobs[0];
-        if (!job.urgent && moving) {
+        // (Background captures wait until leaves have been still for a moment: a page that has
+        // just landed settles without a capture stealing its frames.)
+        if (!job.urgent && (moving || performance.now() - stillSince < 500)) {
             setTimeout(pump, 150);
             return;
         }
@@ -63,7 +68,7 @@ export function createCaptures({ html, renderer, assets }) {
                 jobs.splice(jobs.indexOf(entry.job), 1);
                 entry.job.urgent = true;
                 jobs.unshift(entry.job);
-                pump();
+                setTimeout(pump, 0);
             }
             return entry.promise;
         }
@@ -111,9 +116,50 @@ export function createCaptures({ html, renderer, assets }) {
     // drawn blank is kept: only those ink in when a turn lands (`html.inkGate`); the others
     // were seen whole, so they just show.
     const drawnBlank = new Set();
+
+    // Live images: a face that's mid-animation as a turn starts (ink-in, a doodle, a glint) is
+    // taken as it looks that moment (snapshot.js, `live`), and drawn so for the whole turn
+    // instead of its finished look; when the HTML book shows again, its animations are put back
+    // to that moment (`resume`), so they carry on from what was on screen: nothing skips.
+    const lives = new Map(); // `${j}:${side}` -> { texture, times }
+    const animating = (j, side) => {
+        const face = faceEl(j, side);
+        return !!face && !face.querySelector(':scope > .page.awaits-ink') && face.getAnimations({ subtree: true }).some(a => a.animationName && a.playState === 'running');
+    };
+    // Takes the faces that are animating; resolves when they're all ready.
+    function live(faces) {
+        const wanted = faces.filter(([j, side]) => !lives.has(`${j}:${side}`) && animating(j, side));
+        return Promise.all(wanted.map(async ([j, side]) => {
+            const entry = { texture: null, times: [] };
+            lives.set(`${j}:${side}`, entry);
+            try {
+                const face = faceEl(j, side);
+                const canvas = await snapshotFace(face, { scale: SNAP_FULL, live: true });
+                if (disposed || lives.get(`${j}:${side}`) !== entry) return;
+                const t = new THREE.CanvasTexture(canvas);
+                t.colorSpace = THREE.SRGBColorSpace;
+                t.generateMipmaps = false;
+                t.minFilter = THREE.LinearFilter;
+                renderer.initTexture(t);
+                entry.texture = t;
+                entry.times = canvas.times || [];
+            } catch { lives.delete(`${j}:${side}`); }
+        }));
+    }
+    // The HTML book shows again: its animations go back to where the live images stopped them,
+    // and the live images go.
+    function resume() {
+        lives.forEach(entry => {
+            entry.times.forEach(({ anim, time }) => { try { anim.currentTime = time; } catch { /* (gone) */ } });
+            if (entry.texture) setTimeout(() => entry.texture.dispose(), 500);
+        });
+        lives.clear();
+    }
     const awaitsInk = (j, side) => !!faceEl(j, side)?.querySelector(':scope > .page.awaits-ink');
     function texture(j, side) {
         const id = `${j}:${side}`;
+        const liveOne = lives.get(id);
+        if (liveOne && liveOne.texture) return liveOne.texture;
         if (awaitsInk(j, side)) {
             const blank = ready.get(`${id}:blank`);
             if (blank) { drawnBlank.add(id); return blank; }
@@ -122,8 +168,11 @@ export function createCaptures({ html, renderer, assets }) {
         drawnBlank.delete(id);
         const full = ready.get(`${id}:full`);
         if (full) return full;
-        snap(j, side, 'full');
-        return ready.get(`${id}:low`) || null;
+        // (With a small image to show, the full one is taken in idle time: a page flying past in
+        // a riffle doesn't need it, and capturing it mid-turn is a long task.)
+        const low = ready.get(`${id}:low`);
+        snap(j, side, 'full', !low);
+        return low || null;
     }
     html.inkGate = page => {
         const face = page.closest('.face');
@@ -170,9 +219,13 @@ export function createCaptures({ html, renderer, assets }) {
     }
 
     return {
-        snap, texture, faceEl, awaitsInk,
+        snap, texture, faceEl, awaitsInk, live, resume,
+        hasLive: () => lives.size > 0,
         SCALE: SNAP_FULL,
-        setMoving(on) { moving = on; },
+        setMoving(on) {
+            if (moving && !on) stillSince = performance.now();
+            moving = on;
+        },
         stats: () => ({ count: captureStats.count, avgMs: Math.round(captureStats.ms / Math.max(1, captureStats.count)), lastMs: Math.round(captureStats.last), queued: jobs.length }),
         dispose() {
             disposed = true;

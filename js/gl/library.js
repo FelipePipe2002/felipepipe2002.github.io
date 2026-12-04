@@ -1,7 +1,9 @@
 // The library behind the reading desk: a stone wall in bays between carved pilasters, with an
 // oak wainscot; a tall oak bookcase full of old books; a pointed Gothic window of leaded glass
 // with the sky outside; the light through it falling across the room with dust in it; and
-// candles floating high in the dark.
+// candles floating high in the dark. Now and then something stirs: an owl lands on the window
+// ledge (it blinks, turns its head; clicked, it hoots and flies off), and once in a long while a
+// faint ghost drifts past the shelves.
 //
 // The sky and the light from outside follow the visitor's local time: night (the moon, stars),
 // dawn, day (the sun, clouds, a bright room) and dusk, blended between. `?hour=14.5` in the URL
@@ -126,6 +128,13 @@ export function createLibrary(assets, { ambient, skyLight, scene } = {}) {
         return light;
     });
 
+    // ---------- rare, subtle life: the owl and the ghost ----------
+
+    const owl = createOwl();
+    group.add(owl.group);
+    const ghost = createGhost(canvasTexture);
+    group.add(ghost.sprite);
+
     // ---------- the time of day ----------
 
     let lastHourCheck = -1e9;
@@ -155,6 +164,8 @@ export function createLibrary(assets, { ambient, skyLight, scene } = {}) {
         // (The hour is read again every half minute: the sky moves on with the clock.)
         if (t - lastHourCheck > 30) { lastHourCheck = t; applyDaylight(); }
         floating.update(t);
+        owl.update(t);
+        ghost.update(t);
         if (dust.visible) {
             for (let i = 0; i < DUST; i++) {
                 const s = dustSeeds[i];
@@ -177,7 +188,407 @@ export function createLibrary(assets, { ambient, skyLight, scene } = {}) {
 
     // (Where the window is, in the group's coordinates: the raven flies out through it.)
     const windowCenter = new THREE.Vector3(WIN.x, WIN.y, WALL_Z + 10);
-    return { group, dust, update, setView, windowCenter, hour: localHour };
+
+    // ndc: the pointer in normalised device coordinates. The owl, when it's on the ledge:
+    // { object (its head, where its hoot is spoken), act }.
+    const raycaster = new THREE.Raycaster();
+    function pick(ndc, camera) {
+        if (!owl.perched()) return null;
+        raycaster.setFromCamera(ndc, camera);
+        if (!raycaster.intersectObject(owl.group, true).length) return null;
+        return { object: owl.head, act: () => { if (owl.leave()) api.onHoot?.(owl.head); } };
+    }
+
+    const api = { group, dust, update, setView, pick, windowCenter, hour: localHour, onHoot: null, owl, ghost };
+    return api;
+}
+
+// ---------- the owl on the window ledge ----------
+
+// A small tawny owl: a broad round head sunk into a plump body (no neck to speak of), a pale
+// heart-shaped face of two discs ringed by a dark ruff, a dark V of brow between big amber eyes,
+// a small hooked beak, short feathered ear tufts; barred wings folded along its sides, their
+// long tips crossing over a short tail; three-toed feet gripping the ledge. It flies in to the
+// inner window ledge now and then, stays a while (blinking, turning its head, now and then all
+// the way round) and flies off again. `leave()`: it hoots (the caller speaks it) and goes, if
+// it's sitting there.
+const LEDGE = { x: WIN.x - 95, y: WIN.y - WIN.h / 2 - 32, z: WALL_Z + 92 };
+function createOwl() {
+    const group = new THREE.Group();
+    const plumage = new THREE.MeshStandardMaterial({ map: owlTexture(true), roughness: 0.95 });
+    const crown = new THREE.MeshStandardMaterial({ map: owlTexture(false), roughness: 0.95 });
+    const wingFeathers = new THREE.MeshStandardMaterial({ map: wingTexture(), roughness: 0.95 });
+    const face = new THREE.MeshStandardMaterial({ map: faceTexture(), roughness: 1 });
+    const ruff = new THREE.MeshStandardMaterial({ color: 0x5a3c26, roughness: 1 });
+    const buff = new THREE.MeshStandardMaterial({ color: 0xe2d0a8, roughness: 1 });
+    const horn = new THREE.MeshStandardMaterial({ color: 0x8a7a62, roughness: 0.5 });
+    const lidColour = new THREE.MeshStandardMaterial({ color: 0x7a5a3c, roughness: 1 });
+    const v = (x, y) => new THREE.Vector2(x, y);
+    // The body: plump, widest at the belly, a little flatter front to back.
+    const body = new THREE.Mesh(new THREE.LatheGeometry([v(0, 0), v(15, 2), v(27, 10), v(35, 26), v(38, 44), v(37, 62), v(33, 80), v(27, 94), v(18, 104), v(0, 108)], 32), plumage);
+    body.scale.z = 0.86;
+    group.add(body);
+    // A short tail, under the crossed wing tips.
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(11, 26, 10), wingFeathers);
+    tail.scale.z = 0.35;
+    tail.position.set(0, 4, -24);
+    tail.rotation.x = Math.PI - 0.5;
+    group.add(tail);
+    // The head, on a pivot so it can turn: broad, sunk into the shoulders.
+    const head = new THREE.Group();
+    head.position.y = 92;
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(34, 28, 20), crown);
+    skull.scale.set(1.12, 0.9, 0.95);
+    skull.position.y = 20;
+    head.add(skull);
+    const eyes = [];
+    // (An eye: a dome facing forward, its iris mapped straight on.)
+    const eyeDome = new THREE.SphereGeometry(8.6, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+    const ep = eyeDome.attributes.position;
+    for (let i = 0; i < ep.count; i++) eyeDome.attributes.uv.setXY(i, 0.5 + ep.getX(i) / 17.2, 0.5 - ep.getZ(i) / 17.2);
+    eyeDome.rotateX(Math.PI / 2);
+    const eyeMaterial = new THREE.MeshBasicMaterial({ map: eyeTexture(), fog: false });
+    [-1, 1].forEach(side => {
+        // The facial disc (pale, finely streaked toward its rim) and its dark ruff.
+        const disc = new THREE.Mesh(new THREE.CircleGeometry(17, 28), face);
+        disc.position.set(side * 14, 19, 28.6);
+        disc.rotation.y = side * 0.36;
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(17, 1.1, 6, 28, Math.PI * 1.45), ruff);
+        rim.position.copy(disc.position);
+        rim.rotation.set(0, side * 0.36, side > 0 ? -0.35 : Math.PI + 0.35);
+        // The eye: domed, amber, with a catchlight; it glints a little in the dark.
+        const eye = new THREE.Mesh(eyeDome, eyeMaterial);
+        eye.scale.z = 0.45;
+        eye.position.set(side * 13.4, 20.5, 30.2);
+        eye.rotation.y = side * 0.36;
+        // The lid comes down from above: a feathered ellipse, as tall as it's shut.
+        const lid = new THREE.Mesh(new THREE.CircleGeometry(9.2, 20), lidColour);
+        lid.rotation.y = side * 0.36;
+        lid.userData.base = new THREE.Vector3(side * 13.4, 20.5, 34.4);
+        lid.userData.r = 9.2;
+        // A pale brow above the eye, toward the beak (the two make a soft V).
+        const brow = new THREE.Mesh(new THREE.CapsuleGeometry(1.3, 12, 3, 6), buff);
+        brow.geometry.rotateZ(Math.PI / 2);
+        brow.position.set(side * 7.5, 30.5, 31.5);
+        brow.rotation.set(0, side * 0.3, side * 0.45);
+        // An ear tuft: a flat, feathered point.
+        const tuft = new THREE.Mesh(new THREE.ConeGeometry(7.5, 22, 6), crown);
+        tuft.scale.z = 0.45;
+        tuft.position.set(side * 24, 44, 6);
+        tuft.rotation.z = -side * 0.38;
+        head.add(disc, rim, eye, lid, brow, tuft);
+        eyes.push(lid);
+    });
+    // A pale throat under the face, where the head meets the breast.
+    const throat = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), buff);
+    throat.scale.set(22, 10, 9);
+    throat.position.set(0, 3, 24);
+    head.add(throat);
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(3.4, 11, 8), horn);
+    beak.position.set(0, 13, 33.5);
+    beak.rotation.x = Math.PI + 0.55;
+    head.add(beak);
+    group.add(head);
+    // Wings folded along its sides (spread and beating in flight), barred, their long primary
+    // feathers ending in points that cross over the tail.
+    const wings = [-1, 1].map(side => {
+        const pivot = new THREE.Group();
+        pivot.position.set(side * 30, 86, -4);
+        const wing = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), wingFeathers);
+        wing.scale.set(10, 50, 30);
+        wing.position.set(side * 4, -36, -2);
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(9, 34, 8), wingFeathers);
+        tip.scale.z = 0.4;
+        tip.position.set(-side * 8, -78, -18);
+        tip.rotation.set(-0.35, 0, -side * 0.42);
+        pivot.add(wing, tip);
+        group.add(pivot);
+        return { pivot, side };
+    });
+    // Feet: three toes each, gripping the edge.
+    [-1, 1].forEach(side => {
+        [-0.45, 0, 0.45].forEach(a => {
+            const toe = new THREE.Mesh(new THREE.CapsuleGeometry(2.2, 7, 3, 6), horn);
+            toe.rotation.set(Math.PI / 2, 0, a);
+            toe.position.set(side * 12 + Math.sin(a) * 5, 2.5, 22 + Math.cos(a) * 4);
+            group.add(toe);
+        });
+    });
+    group.scale.setScalar(0.9);
+    group.visible = false;
+
+    // away → arriving → perched → leaving → away
+    let state = 'away';
+    let since = 0;
+    let next = 25 + Math.random() * 50;  // s until it comes (the first time, soon-ish)
+    let stay = 0;
+    let blinkAt = 0;
+    let lookAt = 0;
+    const look = { yaw: 0, roll: 0, toYaw: 0, toRoll: 0 };
+    let clock = 0;
+    const from = new THREE.Vector3();
+    const to = new THREE.Vector3(LEDGE.x, LEDGE.y, LEDGE.z);
+    const out = () => new THREE.Vector3(LEDGE.x - 1200 - Math.random() * 600, LEDGE.y + 1300, LEDGE.z + 400);
+
+    function fly(u, a, b, flap, t) {
+        // A curve that swoops down to the ledge (or up from it), wings beating.
+        const e = u * u * (3 - 2 * u);
+        group.position.lerpVectors(a, b, e);
+        group.position.y += Math.sin(Math.PI * u) * 90;
+        group.rotation.x = 0.35 * Math.sin(Math.PI * u);
+        wings.forEach(({ pivot, side }) => { pivot.rotation.z = side * (0.3 + flap * (0.9 + 0.7 * Math.sin(t * 19))); });
+    }
+
+    return {
+        group,
+        head,
+        perched: () => state === 'perched',
+        come() { if (state === 'away') next = clock; }, // (for testing: now)
+        leave() {
+            if (state !== 'perched') return false;
+            state = 'leaving';
+            since = clock;
+            from.copy(group.position);
+            to.copy(out());
+            return true;
+        },
+        update(t) {
+            clock = t;
+            if (state === 'away') {
+                if (t < next) return;
+                state = 'arriving';
+                since = t;
+                from.copy(out());
+                to.set(LEDGE.x, LEDGE.y, LEDGE.z);
+                group.visible = true;
+                group.rotation.y = -0.25;
+            }
+            if (state === 'arriving') {
+                const u = Math.min(1, (t - since) / 2.4);
+                fly(u, from, to, 1 - Math.max(0, (u - 0.8) / 0.2), t);
+                if (u >= 1) {
+                    state = 'perched';
+                    stay = t + 40 + Math.random() * 50;
+                    blinkAt = t + 1 + Math.random() * 2;
+                    lookAt = t + 2;
+                    wings.forEach(({ pivot, side }) => { pivot.rotation.z = side * 0.06; });
+                    group.rotation.x = 0;
+                }
+            } else if (state === 'perched') {
+                // Blinks (both eyes, now and then twice), slow looks around, a little settling.
+                const b = t - blinkAt;
+                const shut = b > 0 && b < 0.22 ? Math.sin((b / 0.22) * Math.PI) : 0;
+                eyes.forEach(lid => {
+                    lid.scale.set(1, Math.max(0.001, shut), 1);
+                    lid.position.copy(lid.userData.base);
+                    lid.position.y += lid.userData.r * (1 - shut);
+                });
+                if (b > 0.22) blinkAt = t + (Math.random() < 0.2 ? 0.25 : 2.5 + Math.random() * 5);
+                if (t > lookAt) {
+                    const r = Math.random();
+                    look.toYaw = r < 0.08 ? (Math.random() < 0.5 ? -1 : 1) * 2.7 : r < 0.35 ? 0 : (Math.random() - 0.5) * 2.2;
+                    look.toRoll = Math.random() < 0.3 ? (Math.random() - 0.5) * 0.6 : 0;
+                    lookAt = t + 3 + Math.random() * 6;
+                }
+                look.yaw += (look.toYaw - look.yaw) * 0.06;
+                look.roll += (look.toRoll - look.roll) * 0.05;
+                head.rotation.set(0, look.yaw, look.roll);
+                group.position.y = LEDGE.y + Math.sin(t * 1.3) * 0.8;
+                if (t > stay) this.leave();
+            } else if (state === 'leaving') {
+                const u = Math.min(1, (t - since) / 2.2);
+                head.rotation.y *= 0.9;
+                fly(u, from, to, Math.min(1, u * 5), t);
+                if (u >= 1) {
+                    state = 'away';
+                    group.visible = false;
+                    next = t + 70 + Math.random() * 140;
+                }
+            }
+        }
+    };
+}
+
+function owlTexture(chest) {
+    // (Lathe and sphere uv: u goes round, v up.) Tawny-brown with dark streaks and pale flecks;
+    // with `chest`, a pale streaked breast toward the room (the lathe's front is at u 0 and 1).
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = '#7a5636';
+    g.fillRect(0, 0, 256, 128);
+    const rnd = (seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647)(chest ? 9 : 17);
+    if (chest) {
+        [[-40, 40], [216, 296]].forEach(([a, b]) => {
+            const grad = g.createLinearGradient(a, 0, b, 0);
+            grad.addColorStop(0, 'rgba(214,190,146,0)');
+            grad.addColorStop(0.5, 'rgba(236,218,180,1)');
+            grad.addColorStop(1, 'rgba(214,190,146,0)');
+            g.fillStyle = grad;
+            g.fillRect(a, 4, b - a, 104);
+        });
+    }
+    for (let i = 0; i < 520; i++) {
+        const x = rnd() * 256;
+        const y = rnd() * 124;
+        const front = chest && (x < 36 || x > 220);
+        if (front) {
+            // Breast: dark vertical streaks with little cross-bars.
+            g.strokeStyle = 'rgba(80,52,30,0.7)';
+            g.lineWidth = 1.3;
+            g.beginPath();
+            g.moveTo(x, y);
+            g.lineTo(x + (rnd() - 0.5), y + 4 + rnd() * 3);
+            g.moveTo(x - 1.5, y + 2);
+            g.lineTo(x + 1.5, y + 2);
+            g.stroke();
+        } else {
+            g.fillStyle = rnd() < 0.55 ? 'rgba(46,30,18,0.55)' : 'rgba(205,170,120,0.55)';
+            g.fillRect(x, y, 1.6 + rnd() * 2.2, 1.2 + rnd() * 1.6);
+        }
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = THREE.RepeatWrapping;
+    return t;
+}
+
+function wingTexture() {
+    // Folded wing feathers: brown with pale bars across them and dark shafts.
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = '#5e4028';
+    g.fillRect(0, 0, 128, 128);
+    for (let y = 4; y < 128; y += 11) {
+        g.fillStyle = 'rgba(190,152,104,0.32)';
+        for (let x = 0; x < 128; x += 16) g.fillRect(x + (y % 22 ? 0 : 8), y, 7, 2.5);
+    }
+    g.strokeStyle = 'rgba(30,20,12,0.5)';
+    g.lineWidth = 1;
+    for (let x = 6; x < 128; x += 12) {
+        g.beginPath();
+        g.moveTo(x, 0);
+        g.lineTo(x + 3, 128);
+        g.stroke();
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+}
+
+function faceTexture() {
+    // A facial disc: pale buff, darker toward the eye, fine streaks raying out to the rim.
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d');
+    const grad = g.createRadialGradient(64, 64, 6, 64, 64, 64);
+    grad.addColorStop(0, '#8a6a48');
+    grad.addColorStop(0.3, '#cdb48c');
+    grad.addColorStop(0.85, '#dcc6a0');
+    grad.addColorStop(1, '#b8946a');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+    g.strokeStyle = 'rgba(110,80,50,0.35)';
+    g.lineWidth = 1;
+    for (let a = 0; a < Math.PI * 2; a += 0.12) {
+        g.beginPath();
+        g.moveTo(64 + Math.cos(a) * 22, 64 + Math.sin(a) * 22);
+        g.lineTo(64 + Math.cos(a) * 62, 64 + Math.sin(a) * 62);
+        g.stroke();
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+}
+
+function eyeTexture() {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d');
+    const iris = g.createRadialGradient(32, 32, 4, 32, 32, 31);
+    iris.addColorStop(0, '#ffcf3a');
+    iris.addColorStop(0.75, '#e08a12');
+    iris.addColorStop(1, '#3a2008');
+    g.fillStyle = iris;
+    g.beginPath();
+    g.arc(32, 32, 31, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#080604';
+    g.beginPath();
+    g.arc(32, 33, 14, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.85)';
+    g.beginPath();
+    g.arc(25, 25, 4.5, 0, Math.PI * 2);
+    g.fill();
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+}
+
+// ---------- the ghost ----------
+
+// Once in a long while a faint, hooded figure drifts past the shelves, its hem trailing away
+// in wisps, and fades out again.
+function createGhost(canvasTexture) {
+    const map = canvasTexture(128, 256, (g, w, h) => {
+        g.filter = 'blur(5px)';
+        const body = g.createLinearGradient(0, 0, 0, h);
+        body.addColorStop(0, 'rgba(235,242,255,0.95)');
+        body.addColorStop(0.55, 'rgba(210,225,255,0.6)');
+        body.addColorStop(1, 'rgba(200,215,255,0)');
+        g.fillStyle = body;
+        g.beginPath();
+        g.moveTo(w * 0.5, h * 0.05);
+        g.bezierCurveTo(w * 0.78, h * 0.05, w * 0.8, h * 0.22, w * 0.76, h * 0.3);
+        g.bezierCurveTo(w * 0.95, h * 0.45, w * 0.9, h * 0.7, w * 0.78, h * 0.96);
+        g.quadraticCurveTo(w * 0.68, h * 0.84, w * 0.6, h * 0.97);
+        g.quadraticCurveTo(w * 0.5, h * 0.85, w * 0.4, h * 0.95);
+        g.quadraticCurveTo(w * 0.3, h * 0.84, w * 0.22, h * 0.98);
+        g.bezierCurveTo(w * 0.1, h * 0.7, w * 0.05, h * 0.45, w * 0.24, h * 0.3);
+        g.bezierCurveTo(w * 0.2, h * 0.22, w * 0.22, h * 0.05, w * 0.5, h * 0.05);
+        g.fill();
+        // (The hood's opening: darker.)
+        g.fillStyle = 'rgba(40,50,80,0.55)';
+        g.beginPath();
+        g.ellipse(w * 0.5, h * 0.17, w * 0.13, h * 0.07, 0, 0, Math.PI * 2);
+        g.fill();
+    });
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: 0xcfdcff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    sprite.scale.set(300, 560, 1);
+    sprite.visible = false;
+    let start = null;
+    let next = 90 + Math.random() * 120;
+    let dir = 1;
+    const DURATION = 20;
+    let clock = 0;
+    return {
+        sprite,
+        pass() { if (start === null) next = clock; }, // (for testing: now)
+        update(t) {
+            clock = t;
+            if (start === null) {
+                if (t < next) return;
+                start = t;
+                dir = Math.random() < 0.5 ? 1 : -1;
+                sprite.visible = true;
+            }
+            const u = (t - start) / DURATION;
+            if (u >= 1) {
+                start = null;
+                sprite.visible = false;
+                next = t + 150 + Math.random() * 200;
+                return;
+            }
+            const x = dir > 0 ? -2700 + 2500 * u : -200 - 2500 * u;
+            sprite.position.set(x, 220 + Math.sin(t * 0.9) * 40, WALL_Z + 420);
+            sprite.material.rotation = Math.sin(t * 0.7) * 0.05;
+            sprite.material.opacity = 0.2 * Math.min(1, u / 0.2, (1 - u) / 0.2) * (0.85 + 0.15 * Math.sin(t * 2.3));
+        }
+    };
 }
 
 // ---------- the bookcase ----------
@@ -359,10 +770,11 @@ function windowGroup(sky, stone, block) {
         frame.position.z = z;
         group.add(frame);
     });
-    // Iron: a central mullion and two transoms (the leading is in the glass).
+    // Iron: a central mullion up into the point of the arch and two transoms (the leading is in
+    // the glass).
     const iron = new THREE.MeshStandardMaterial({ color: 0x15120f, roughness: 0.6, metalness: 0.6 });
-    const mullion = new THREE.Mesh(new THREE.BoxGeometry(14, WIN.h * 0.86, 14), iron);
-    mullion.position.set(0, -WIN.h * 0.07, 10);
+    const mullion = new THREE.Mesh(new THREE.BoxGeometry(14, WIN.h, 14), iron);
+    mullion.position.set(0, 0, 10);
     group.add(mullion);
     [-WIN.h / 4, WIN.h / 10].forEach(y => {
         const bar = new THREE.Mesh(new THREE.BoxGeometry(WIN.w, 12, 14), iron);

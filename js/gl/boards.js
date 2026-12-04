@@ -1,5 +1,5 @@
 // The boards' looks, for the 3D book (book3d.js): the front cover's intro and gold, the clasp,
-// the wear on the leather, and the ribbon. Each takes what it needs and returns meshes,
+// and the wear on the leather. Each takes what it needs and returns meshes,
 // textures or a small controller; book3d.js places them and drives them from the HTML book.
 
 import * as THREE from 'three';
@@ -426,22 +426,4 @@ export function wearTextures(assets, w, h) {
             return t;
         }
     };
-}
-
-// A dark red silk ribbon, frayed at its end.
-export function ribbonTexture(assets) {
-    return assets.canvasTexture(32, 256, (g, w, h) => {
-        const grad = g.createLinearGradient(0, 0, w, 0);
-        grad.addColorStop(0, '#4a0d12');
-        grad.addColorStop(0.5, '#8a1c24');
-        grad.addColorStop(1, '#4a0d12');
-        g.fillStyle = grad;
-        g.fillRect(0, 0, w, h - 26);
-        for (let x = 0; x < w; x += 2) {
-            g.fillStyle = x % 4 ? '#7a1820' : '#5a1218';
-            g.fillRect(x, h - 26, 1.5, 6 + Math.random() * 20);
-        }
-        g.fillStyle = 'rgba(255,255,255,0.06)';
-        for (let y = 0; y < h - 26; y += 3) g.fillRect(0, y, w, 1);
-    });
 }

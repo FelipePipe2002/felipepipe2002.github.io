@@ -9,8 +9,10 @@ const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;6
 const LOCAL_FONT = { family: 'Photograph Signature', url: 'assets/fonts/Photograph-Signature.ttf', format: 'truetype' };
 
 // Pages are captured as they finally look (no animations, no transitions), or with `first`,
-// as every animation on them begins (the cover before its intro plays).
+// as every animation on them begins (the cover before its intro plays), or with `live`, as they
+// look right now, every animation stopped where it is (see liveRules).
 const STILL = '*, *::before, *::after { animation: none !important; transition: none !important; }';
+const LIVE = '*, *::before, *::after { animation-play-state: paused !important; transition: none !important; }';
 const FIRST = '*, *::before, *::after { animation-duration: 1000000s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; animation-fill-mode: both !important; animation-play-state: paused !important; transition: none !important; }';
 
 const toDataUrl = async url => {
@@ -52,10 +54,9 @@ function pageCss() {
 // The site CSS with its fonts, as XML text and URI-encoded: built once for each kind of capture.
 const CSS_SLOT = '/*site-css*/';
 const encoded = {};
-async function encodedCss(first) {
-    const kind = first ? 'first' : 'still';
+async function encodedCss(kind) {
     if (!encoded[kind]) {
-        const text = (await pageCss()) + '\n' + (first ? FIRST : STILL);
+        const text = (await pageCss()) + '\n' + ({ first: FIRST, live: LIVE, still: STILL })[kind];
         encoded[kind] = encodeURIComponent(text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
     }
     return encoded[kind];
@@ -69,12 +70,15 @@ const faceSize = face => {
 // Draws one face (`.face` element of the HTML book) into a canvas, `scale` px per CSS px.
 // Pages are page-sized; covers and endpapers are larger (the boards overhang the pages).
 // `blank`: a page that hasn't inked in yet as it first shows (otherwise every page as it looks
-// once inked in). `first`: as its animations begin (the cover before its intro).
-export async function snapshotFace(face, { scale = 2, first = false, blank = false } = {}) {
+// once inked in). `first`: as its animations begin (the cover before its intro). `live`: as it
+// looks this moment, mid-animation (ink-in, doodles, glints), each animation stopped where it is;
+// the result then carries `times`: each animation and its time then, so the page can carry on
+// from exactly there later (see captures.js, live).
+export async function snapshotFace(face, { scale = 2, first = false, blank = false, live = false } = {}) {
     const [w, h] = faceSize(face);
-    const css = await encodedCss(first);
-    const { view, faceCopy } = flatCopy(face, w, h);
-    if (!blank) faceCopy.querySelectorAll('.awaits-ink').forEach(el => el.classList.remove('awaits-ink'));
+    const css = await encodedCss(live ? 'live' : first ? 'first' : 'still');
+    const { view, faceCopy, rules, times } = flatCopy(face, w, h, { live });
+    if (!blank && !live) faceCopy.querySelectorAll('.awaits-ink').forEach(el => el.classList.remove('awaits-ink'));
 
     const style = document.createElement('style');
     style.textContent = CSS_SLOT; // (the site CSS goes in already encoded, see encodedCss)
@@ -83,6 +87,11 @@ export async function snapshotFace(face, { scale = 2, first = false, blank = fal
     const sw = Math.max(w, PROBE_W); // (wide enough for the probe, whatever the page's size)
     root.style.cssText = `width:${sw}px;height:${h + PROBE_H}px;position:relative`;
     root.append(style, view, fontProbe(h));
+    if (rules) {
+        const liveStyle = document.createElement('style');
+        liveStyle.textContent = rules;
+        root.append(liveStyle);
+    }
 
     const xhtml = new XMLSerializer().serializeToString(root);
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${sw}" height="${h + PROBE_H}" viewBox="0 0 ${sw} ${h + PROBE_H}"><foreignObject x="0" y="0" width="${sw}" height="${h + PROBE_H}">${xhtml}</foreignObject></svg>`;
@@ -119,6 +128,7 @@ export async function snapshotFace(face, { scale = 2, first = false, blank = fal
     canvas.height = Math.round(h * scale);
     canvas.getContext('2d').drawImage(sheet, 0, 0, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
     canvas.fontsApplied = applied; // (if not, the caller can take it again a little later)
+    if (times) canvas.times = times;
     return canvas;
 }
 
@@ -179,7 +189,7 @@ export function measureFace(face, selector) {
 
 // A copy of the face inside the ancestors its selectors expect (view > stage > book > leaf),
 // laid out flat.
-function flatCopy(face, w, h) {
+function flatCopy(face, w, h, { live = false } = {}) {
     const stage = document.querySelector('.book-stage');
     const box = `position:relative;left:0;top:0;width:${w}px;height:${h}px;display:block;transform:none`;
     const view = document.createElement('div');
@@ -195,15 +205,50 @@ function flatCopy(face, w, h) {
     leafCopy.className = face.parentElement.classList.contains('leaf--board') ? 'leaf leaf--board' : 'leaf';
     leafCopy.style.cssText = `${box};position:absolute`;
     const faceCopy = face.cloneNode(true);
+    const { rules, times } = live ? liveRules(face, faceCopy) : {};
     faceCopy.style.cssText = 'position:absolute;inset:0;transform:none;visibility:visible;clip-path:none;backface-visibility:visible';
     faceCopy.querySelectorAll('.shade, .flap, .clasp').forEach(el => el.remove()); // (the scene draws its own clasp)
-    // A page that hasn't inked in yet is captured blank, as it first shows; one inking in, as it ends.
-    faceCopy.querySelectorAll('.is-inking').forEach(el => el.classList.remove('is-inking'));
+    // A page that hasn't inked in yet is captured blank, as it first shows; one inking in, as it
+    // ends (or, live, as it is).
+    if (!live) faceCopy.querySelectorAll('.is-inking').forEach(el => el.classList.remove('is-inking'));
     leafCopy.appendChild(faceCopy);
     bookCopy.appendChild(leafCopy);
     stageCopy.appendChild(bookCopy);
     view.appendChild(stageCopy);
     const defs = document.querySelector('.art-defs')?.cloneNode(true);
     if (defs) view.prepend(defs);
-    return { view, faceCopy };
+    return { view, faceCopy, rules, times };
+}
+
+// Every animation running on a face, stopped in its copy where it is now: the copy's elements
+// are tagged, and each gets its animations' delays set so that, paused at their start (LIVE),
+// they show this moment's frame. Also returns each animation with its time now.
+function liveRules(face, copy) {
+    const originals = [face, ...face.querySelectorAll('*')];
+    const copies = [copy, ...copy.querySelectorAll('*')];
+    const index = new Map(originals.map((el, i) => [el, i]));
+    const groups = new Map(); // `${i}|${pseudo}` -> { i, pseudo, byName }
+    const times = [];
+    face.getAnimations({ subtree: true }).forEach(anim => {
+        if (!anim.animationName || !anim.effect) return; // (CSS animations only)
+        const { target, pseudoElement } = anim.effect;
+        const i = index.get(target);
+        if (i === undefined) return;
+        const key = `${i}|${pseudoElement || ''}`;
+        if (!groups.has(key)) groups.set(key, { i, pseudo: pseudoElement || '', byName: new Map() });
+        const now = anim.currentTime ?? 0;
+        // (Paused at time 0 in the copy, an animation shows the frame `-delay` into its effect.)
+        groups.get(key).byName.set(anim.animationName, (anim.effect.getTiming().delay || 0) - now);
+        times.push({ anim, time: now });
+    });
+    let rules = '';
+    groups.forEach(({ i, pseudo, byName }) => {
+        const el = originals[i];
+        const names = getComputedStyle(el, pseudo || null).animationName.split(',').map(n => n.trim());
+        const delays = getComputedStyle(el, pseudo || null).animationDelay.split(',').map(d => d.trim());
+        const list = names.map((name, k) => (byName.has(name) ? `${byName.get(name).toFixed(1)}ms` : delays[k % delays.length]));
+        copies[i].setAttribute('data-snap', String(i));
+        rules += `[data-snap="${i}"]${pseudo} { animation-delay: ${list.join(', ')} !important; }\n`;
+    });
+    return { rules, times };
 }
