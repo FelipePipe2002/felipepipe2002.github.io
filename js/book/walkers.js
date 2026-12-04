@@ -43,10 +43,11 @@
     let tracked = new Set();
     let frame = null;
     let last = 0;
+    let idle = false;
 
     // Walkers come over time while a page is on show: the first a while after it opens, then
     // more now and then, never more than MAX_WALKERS at once; each walks a while and stops.
-    const nextArrival = state => state.clock + (state.walkers.length ? random(3, 10) : random(1.5, 7));
+    const nextArrival = state => state.clock + (idle ? random(0.9, 2) : state.walkers.length ? random(3, 10) : random(1.5, 7));
 
     function stateOf(page) {
         let state = states.get(page);
@@ -59,7 +60,7 @@
 
     // Just inside an edge, heading in, or anywhere, heading anywhere. It walks a while (a
     // number of steps) and then stops there; its prints fade behind it.
-    function spawn(page, state) {
+    function spawn(page, state, idleOnly) {
         const w = page.offsetWidth;
         const h = page.offsetHeight;
         let x, y, heading;
@@ -73,7 +74,7 @@
             y = random(0.12, 0.88) * h;
             heading = Math.random() * Math.PI * 2;
         }
-        state.walkers.push({ x, y, heading, turn: gauss() * 0.15, foot: Math.random() < 0.5 ? 1 : -1, steps: Math.round(random(18, 70)), next: state.clock + random(0.1, 0.4) });
+        state.walkers.push({ x, y, heading, turn: gauss() * 0.15, foot: Math.random() < 0.5 ? 1 : -1, steps: Math.round(random(18, 70)), next: state.clock + random(0.1, 0.4), idleOnly });
     }
 
     function stepWalker(page, state, walker) {
@@ -113,8 +114,8 @@
     function update(page, state, dt, walking) {
         state.clock += dt;
         if (state.clock >= state.next) {
-            if (walking.count < MAX_WALKERS) {
-                spawn(page, state);
+            if (walking.count < (idle ? 6 : MAX_WALKERS)) {
+                spawn(page, state, walking.count >= MAX_WALKERS);
                 walking.count++;
             }
             state.next = nextArrival(state);
@@ -169,7 +170,16 @@
         // (While the scene draws a turn, the HTML pages are hidden: no need to paint them.)
         const hidden = !!document.querySelector('.book.gl-hidden');
         const walking = { count: 0 };
-        tracked.forEach(page => { if (page.isConnected) walking.count += stateOf(page).walkers.length; });
+        tracked.forEach(page => {
+            if (!page.isConnected) return;
+            const state = stateOf(page);
+            if (!idle) {
+                for (let i = state.walkers.length - 1; i >= 0; i--) {
+                    if (state.walkers[i].idleOnly) state.walkers.splice(i, 1);
+                }
+            }
+            walking.count += state.walkers.length;
+        });
         tracked.forEach(page => {
             if (!page.isConnected) return;
             const state = stateOf(page);
@@ -181,6 +191,13 @@
     }
 
     window.Portfolio.walkers = {
+        setIdle(on) {
+            idle = on;
+            if (on) tracked.forEach(page => {
+                const state = stateOf(page);
+                state.next = Math.min(state.next, nextArrival(state));
+            });
+        },
         // The pages on show or turning: they walk; the rest wait.
         track(pages) {
             if (util.calmEffects()) pages = new Set();

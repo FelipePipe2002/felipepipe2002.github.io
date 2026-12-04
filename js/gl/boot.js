@@ -17,11 +17,11 @@ if (!Portfolio.util.renderQuality().lite) {
     document.body.prepend(canvas);
     startScene({ canvas })
         .then(scene => { Portfolio.scene = scene; })
-        .catch(error => {
+        .catch(async error => {
             console.error('The WebGL scene could not start; showing the book on its own.', error);
             canvas.remove();
-            document.querySelector('.gl-loader')?.remove();
             root.classList.remove('gl-scene', 'gl-active');
-            Portfolio.htmlBook?.rebuild();
+            const html = await Portfolio.bookReady;
+            html?.rebuild();
         });
 }

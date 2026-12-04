@@ -25,25 +25,6 @@ W7 accessibility and content: turns are announced to screen readers ("Pages 6–
 
 W3 the desk, and W5 the raven ("Send a raven" flies in and out through the library window). W3: an old worn tabletop (Poly Haven, CC0) with ink and wax marks, a stitched leather blotter, a burned-down candle in a brass chamberstick (the scene's flickering main light), a glass inkwell and quill, old books, a sealed scroll, a numbered d20, an hourglass that follows the reading progress, soft contact shadows; and the first easter eggs (click the d20, the quill, the candle, the hourglass).
 
-## Easter eggs
-
-Ideas, not built yet (built so far, in git history: the d20 thrown by "Depulso", the levitating quill, the candle, the hourglass, the owl on the window ledge):
-
-- [ ] **Quill:** twitches when a page inks in.
-- [ ] **Books in the stack:** clicking the spine pulls the book out a little and shows its title (fake tomes: "Advanced Pointer Arithmetic", "Hogwash and Heap Corruption"...).
-- [ ] **Typed spells:** typing "lumos" brightens the candle and the room, "nox" dims it, "accio" makes the d20 hop toward the book.
-- [ ] **Konami code:** the book's gold leaf shimmers, or a phoenix feather drifts down.
-- [ ] **Raven:** after "Send a raven", the raven sometimes comes back later with a tiny reply scroll.
-- [ ] **Ten d20 rolls:** a hidden achievement line appears in the colophon ("Thou hast rolled ten times").
-- [ ] **Long idle:** after a few minutes untouched, the candle burns a little lower and the walkers multiply.
-
-## Optimization
-
-Turns, stacked turns, riffles and long jumps now hold the 144 Hz budget in the WebGL scene (GPU about 2–3.3 ms a frame at p95, no frame over 20 ms), once the small page images have been taken in idle time after start-up. The scene shows about 1.5 s after navigation (warm cache). Lighthouse: accessibility, best practices and SEO 100. Its performance score (about 45–60 on desktop) doesn't see the WebGL canvas: its "largest paint" is the HTML cover painted under the loading screen.
-
-- [ ] A long jump in the first few seconds after loading, before the small page images exist, still captures pages on the spot (~25 ms of main-thread work each).
-- [ ] Start-up blocking time behind the loading screen (Lighthouse TBT 1.3–1.9 s desktop): the first page captures (`snapshot.js`, mostly the browser painting each page's SVG image), building and paginating the book (`book.js`) and the 3D book (`book3d.js`).
-
 ## Final checks
 
 - [ ] Deploy and verify the live site.

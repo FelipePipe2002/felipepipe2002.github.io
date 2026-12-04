@@ -353,8 +353,11 @@ export function createBook({ assets, renderer, html }) {
         }
         return count;
     }
-    function updatePrints() {
-        if (!walkers) return;
+    function updatePrints(show) {
+        if (!show || !walkers) {
+            prints.count = 0;
+            return;
+        }
         let count = 0;
         if (rightPage.visible && rightPage.userData.leaf !== null) count = placePrints(pageOf(rightPage.userData.leaf, 'front'), flatSurface(0), count);
         if (leftPage.visible && leftPage.userData.leaf !== null) count = placePrints(pageOf(leftPage.userData.leaf, 'back'), flatSurface(-W), count);
@@ -721,7 +724,6 @@ export function createBook({ assets, renderer, html }) {
         leftEdge.visible = leftThick >= 1 && edgeL !== null;
         rightEdge.visible = rightThick >= 1 && edgeR !== null;
         updateTabs(edgeR, edgeL, rightThick, leftThick);
-        updatePrints();
         return complete;
     }
 
@@ -747,12 +749,13 @@ export function createBook({ assets, renderer, html }) {
                 const firstTexture = new THREE.CanvasTexture(firstCanvas);
                 firstTexture.colorSpace = THREE.SRGBColorSpace;
                 const nameEl = coverFace.querySelector('.cover-name');
+                const [rects, [crest]] = measureFace(coverFace, '.ink-letter', '.cover-crest');
                 coverIntro.set(wear.apply(firstTexture), {
-                    rects: measureFace(coverFace, '.ink-letter'),
+                    rects,
                     chars: [...coverFace.querySelectorAll('.ink-letter')].map(el => el.textContent),
                     style: nameEl ? getComputedStyle(nameEl) : null,
                     size: [coverFace.offsetWidth, coverFace.offsetHeight]
-                }, measureFace(coverFace, '.cover-crest')[0]);
+                }, crest);
                 firstTexture.dispose();
             }
         } catch (error) {
@@ -762,26 +765,49 @@ export function createBook({ assets, renderer, html }) {
         coverInside.map = coverIn;
         backInside.map = backIn;
         backOutside.map = wear.apply(back);
-        try { backCrest.set(measureFace(faceEl(LEAVES - 1, 'back'), '.back-crest')[0]); } catch { /* (rebuilt meanwhile) */ }
+        try { backCrest.set(measureFace(faceEl(LEAVES - 1, 'back'), '.back-crest')[0][0]); } catch { /* (rebuilt meanwhile) */ }
         [coverFront, coverInside, backInside, backOutside].forEach(m => { m.needsUpdate = true; });
-        preload(true);
-        setTimeout(() => {
-            for (let j = 1; j <= LEAVES - 2; j++) ['front', 'back'].forEach(side => snap(j, side, 'low', false));
-        }, 1500);
     }
-    // The open spread and two leaves either way, in full.
-    function preload(urgent = false) {
+
+    // Prioritize the whole book's riffle images ahead of the larger speculative captures.
+    let primed = false;
+    function preload() {
+        if (!primed) {
+            primed = true;
+            for (let j = 1; j <= LEAVES - 2; j++) {
+                for (const side of ['front', 'back']) snap(j, side, 'low', false);
+            }
+        }
         // (Three sheets back and four ahead, in idle time: a quick run of turns finds its pages
         // ready instead of capturing them mid-turn, each a long task.)
         const s = Math.max(1, html.spread);
         for (let j = s - 3; j <= s + 4; j++) {
             if (!isPaper(j)) continue;
             ['front', 'back'].forEach(side => {
-                const soon = urgent && Math.abs(j - s + 0.5) < 1;
+                const soon = Math.abs(j - s + 0.5) < 1;
                 snap(j, side, 'full', soon);
                 if (awaitsInk(j, side)) snap(j, side, 'blank', soon || Math.abs(j - s + 0.5) < 2);
             });
         }
+    }
+
+    function prepareRiffle(leaves, from, target) {
+        const current = captures.current();
+        const jobs = current ? [current] : [];
+        // Include both spreads' flat neighbours: the flying leaves can reveal them.
+        for (const j of new Set([target - 1, target, from - 1, from, ...leaves])) {
+            if (!isPaper(j)) continue;
+            for (const side of ['front', 'back']) {
+                const landing = j === target - (side === 'back' ? 1 : 0);
+                if (landing) {
+                    const quality = awaitsInk(j, side) ? 'blank' : 'full';
+                    if (!captures.has(j, side, quality)) jobs.push(snap(j, side, quality, 'turn'));
+                } else if (!captures.has(j, side, 'full') && !captures.has(j, side, 'low')) {
+                    jobs.push(snap(j, side, 'low', 'turn'));
+                }
+            }
+        }
+        return jobs.length ? Promise.allSettled(jobs) : null;
     }
 
     // A tiny turning sheet, so the renderer compiles its shaders while loading. Returns its removal.
@@ -806,10 +832,11 @@ export function createBook({ assets, renderer, html }) {
 
     return {
         group, W, H, OV, LEAVES, leafEls, leftPage, rightPage, tabs, STACK: STACK_MAX,
-        start, sync, place, preload, warmUp, dispose,
+        start, sync, place, preload, prepareRiffle, warmUp, dispose, updatePrints,
         // The HTML book shows again: animations carry on from where the live images stopped.
         resume: () => { if (captures.hasLive()) captures.resume(); liveWait = null; },
         playIntro: coverIntro.play,
+        introTextures: coverIntro.textures,
         get shift() { return shift; },
         span,
         captures: captures.stats

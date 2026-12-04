@@ -1,10 +1,4 @@
-/* Shared base: fonts, reset, stage background, embers, reduced motion. */
-
-@font-face {
-    font-family: 'Photograph Signature';
-    src: url('../assets/fonts/Photograph-Signature.ttf') format('truetype');
-    font-display: swap;
-}
+/* Shared base: reset, stage background, embers, reduced motion. */
 
 *,
 *::before,
@@ -321,18 +315,132 @@ html.quality-soft .backdrop * {
     display: grid;
     place-content: center;
     justify-items: center;
-    gap: 3px;
-    background: #0e0a07;
-    color: #c9b48a;
-    font-family: 'Cinzel', serif;
-    font-size: 14px;
-    letter-spacing: 0.12em;
+    padding: 24px;
+    background: radial-gradient(ellipse at 50% 43%, #21140e, #0e0a07 62%);
+    color: #e0c99c;
+    text-align: center;
     transition: opacity 0.6s ease;
 }
 
-.gl-loader p { margin-top: 14px; }
+.gl-loader-candle {
+    position: relative;
+    isolation: isolate;
+    width: 80px;
+    height: 98px;
+    margin-bottom: 22px;
+}
+
+.gl-loader-glow {
+    position: absolute;
+    inset: -64px -90px 8px;
+    background: radial-gradient(ellipse, #f49d4047, #bd552118 42%, transparent 69%);
+    animation: gl-loader-glow 1.25s ease-in-out infinite alternate;
+}
+
+.gl-loader-flame {
+    position: absolute;
+    bottom: 54px;
+    left: 31px;
+    width: 18px;
+    height: 33px;
+    border-radius: 65% 50% 45% 48% / 75% 72% 30% 28%;
+    background: radial-gradient(ellipse at 50% 78%, #fffde8 0 14%, #ffe7a0 26%, #ffb854 49%, #ed782d 72%, #c4521f);
+    box-shadow: 0 0 13px #ff9a47a8;
+    transform-origin: 50% 100%;
+    animation: gl-loader-flame 0.95s ease-in-out infinite alternate;
+}
+
+.gl-loader-wax {
+    position: absolute;
+    z-index: 1;
+    bottom: 10px;
+    left: 27px;
+    width: 26px;
+    height: 42px;
+    border-radius: 40% 38% 24% 24% / 9% 10% 9% 10%;
+    background: linear-gradient(90deg, #a77248, #e7bb87 22%, #f3dab0 43%, #c69260 71%, #73472e);
+    box-shadow: inset 0 -7px 7px #45231655;
+}
+
+.gl-loader-wax::before,
+.gl-loader-wax::after {
+    content: '';
+    position: absolute;
+}
+
+.gl-loader-wax::before {
+    top: -2px;
+    left: 1px;
+    right: 1px;
+    height: 8px;
+    border-radius: 50%;
+    background: radial-gradient(ellipse, #a56536, #db9750 55%, #f5ce98 66%, #c88f59);
+}
+
+.gl-loader-wax::after {
+    top: -6px;
+    left: 12px;
+    width: 2px;
+    height: 7px;
+    border-radius: 2px;
+    background: linear-gradient(#f5ac54 10%, #382017 45%);
+}
+
+.gl-loader-tray {
+    position: absolute;
+    bottom: 3px;
+    inset-inline: 6px;
+    height: 15px;
+    border: 1px solid #ac713b;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at 50% 25%, #8c4f26, #4b2816 48%, #b37942 60%, #472719 78%);
+    box-shadow: 0 6px 12px #090504ad;
+}
+
+.gl-loader-title {
+    font: 600 1rem/1.4 'Cinzel', Georgia, serif;
+    letter-spacing: 0.08em;
+}
+
+.gl-loader-progress {
+    appearance: none;
+    display: block;
+    width: min(14rem, 72vw);
+    height: 4px;
+    margin-top: 15px;
+    border: 0;
+    border-radius: 2px;
+    overflow: hidden;
+    background: #4a3020;
+    color: #dcab62;
+    accent-color: #dcab62;
+}
+
+.gl-loader-progress::-webkit-progress-bar { background: #4a3020; }
+.gl-loader-progress::-webkit-progress-value { background: #dcab62; }
+.gl-loader-progress::-moz-progress-bar { background: #dcab62; }
+
+.gl-loader-phase {
+    min-height: 2.6em;
+    margin-top: 10px;
+    color: #c5aa83;
+    font-size: 1.08rem;
+    line-height: 1.3;
+}
+
+@keyframes gl-loader-flame {
+    0%, 100% { transform: rotate(-4deg) scale(1, 0.94); }
+    34% { transform: rotate(5deg) scale(0.84, 1.09); }
+    70% { transform: rotate(-1deg) scale(1.04, 0.98); }
+}
+
+@keyframes gl-loader-glow {
+    from { opacity: 0.68; transform: scale(0.93); }
+    to { opacity: 1; transform: scale(1.06); }
+}
+
 .gl-loader.is-done { opacity: 0; pointer-events: none; }
-.gl-loader.is-done .loader-flame { animation-play-state: paused; }
+.gl-loader.is-done :is(.gl-loader-flame, .gl-loader-glow) { animation-play-state: paused; }
 
 /* The WebGL scene's canvas (js/gl/boot.js), behind the book (the reading layer). */
 .gl-canvas {

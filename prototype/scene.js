@@ -30,6 +30,7 @@ if (quality.lite) {
     let gl;
     try {
         gl = await startScene({ canvas });
+        window.Portfolio.scene = gl;
     } catch (error) {
         hud.textContent = error.message;
         throw error;
@@ -39,6 +40,7 @@ if (quality.lite) {
         const k = event.key.toLowerCase();
         const actions = { r: () => gl.riffle(10), c: () => gl.cover(), d: () => gl.htmlView(), h: () => { hud.hidden = !hud.hidden; } };
         if (!actions[k] || event.target.closest?.('input, textarea')) return;
+        if (k === 'c' && /acc?$/.test(gl.html.spellKeys)) return; // "accio" keeps the cover where it is
         actions[k]();
         event.preventDefault();
     });

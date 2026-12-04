@@ -5,9 +5,6 @@
 // page needs goes inside it: the site's CSS, the fonts (as data URLs) and the shared SVG art
 // definitions (gradients, symbols).
 
-const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Cinzel+Decorative:wght@700;900&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,600&display=swap';
-const LOCAL_FONT = { family: 'Photograph Signature', url: 'assets/fonts/Photograph-Signature.ttf', format: 'truetype' };
-
 // Pages are captured as they finally look (no animations, no transitions), or with `first`,
 // as every animation on them begins (the cover before its intro plays), or with `live`, as they
 // look right now, every animation stopped where it is (see liveRules).
@@ -16,7 +13,9 @@ const LIVE = '*, *::before, *::after { animation-play-state: paused !important; 
 const FIRST = '*, *::before, *::after { animation-duration: 1000000s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; animation-fill-mode: both !important; animation-play-state: paused !important; transition: none !important; }';
 
 const toDataUrl = async url => {
-    const blob = await (await fetch(url)).blob();
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`Cannot load font ${url.pathname} (HTTP ${response.status})`);
+    const blob = await response.blob();
     return new Promise(resolve => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
@@ -24,29 +23,30 @@ const toDataUrl = async url => {
     });
 };
 
+// Fetch the same versioned stylesheets the HTML page uses.
+const stylesheet = path => document.querySelector(`link[rel="stylesheet"][href^="${path}"]`).href;
+
 // The CSS an SVG image needs, built once: site CSS + fonts inlined (latin subsets only).
 let cssPromise = null;
 function pageCss() {
     if (cssPromise) return cssPromise;
     cssPromise = (async () => {
+        const fontUrl = stylesheet('assets/fonts/fonts.css');
         const [base, book, fonts] = await Promise.all([
-            fetch('css/base.css').then(r => r.text()),
-            fetch('css/book.css').then(r => r.text()),
-            fetch(FONT_CSS).then(r => r.text())
+            fetch(stylesheet('css/base.css')).then(r => r.text()),
+            fetch(stylesheet('css/book.css')).then(r => r.text()),
+            fetch(fontUrl).then(r => r.text())
         ]);
-        // Google serves one @font-face per subset; keep the latin ones and inline their files.
-        const faces = fonts.split('/*').filter(block => block.trim().startsWith('latin */')).map(block => block.slice(block.indexOf('*/') + 2));
-        const inlined = await Promise.all(faces.map(async face => {
-            const url = face.match(/url\((https:[^)]+)\)/)[1];
-            return face.replace(url, await toDataUrl(url));
+        const faces = fonts.matchAll(/\/\* latin \*\/\s*(@font-face\s*\{[^}]+\})/g);
+        const inlined = await Promise.all(Array.from(faces, async ([, face]) => {
+            const [, file] = face.match(/url\('([^']+)'\)/);
+            return face.replace(`url('${file}')`, `url('${await toDataUrl(new URL(file, fontUrl))}')`);
         }));
-        const local = `@font-face { font-family: '${LOCAL_FONT.family}'; src: url('${await toDataUrl(LOCAL_FONT.url)}') format('${LOCAL_FONT.format}'); }`;
-        // The site's own @font-face points at a relative file the image can't load: drop it.
         // An SVG image has no <body>: `body` rules (the font, the ink colour) apply to the
         // image's root element (.snap-body) instead, without the body's dark background.
-        const site = (base + '\n' + book).replace(/@font-face\s*{[^}]*}/g, '').replace(/(?<![-\w.#])body(?![-\w])/g, '.snap-body');
+        const site = (base + '\n' + book).replace(/(?<![-\w.#])body(?![-\w])/g, '.snap-body');
         const shown = '.book-stage { opacity: 1 !important; } .snap-body { background: none !important; min-height: 0 !important; }';
-        return [inlined.join('\n'), local, site, shown].join('\n');
+        return [inlined.join('\n'), site, shown].join('\n');
     })();
     return cssPromise;
 }
@@ -135,7 +135,7 @@ export async function snapshotFace(face, { scale = 2, first = false, blank = fal
 // Three lines of the same letters under the page: in Cinzel, in EB Garamond and in the plain
 // fallback. If either web font's line is as long as the fallback's, it isn't applied.
 const PROBE_H = 150;
-const PROBE_W = 640;
+const PROBE_W = 360;
 const PROBE_TEXT = 'llllllllllllllll'; // (where the three fonts differ most: 329, 154 and 178 px at 40 px)
 function fontProbe(top) {
     const probe = document.createElement('div');
@@ -172,17 +172,17 @@ function fontsApplied(sheet, top, scale) {
 
 // Where parts of a face lie on it, as fractions of its size ({ x0, y0, x1, y1 } from its top
 // left), laid out flat as it's captured: a copy is laid out off screen and measured.
-export function measureFace(face, selector) {
+export function measureFace(face, ...selectors) {
     const [w, h] = faceSize(face);
     const { view, faceCopy } = flatCopy(face, w, h);
     Object.assign(view.style, { position: 'fixed', left: '-20000px', top: '0' });
     faceCopy.querySelectorAll('*').forEach(el => { el.style.animation = 'none'; el.style.transition = 'none'; });
     document.body.appendChild(view);
     const box = faceCopy.getBoundingClientRect();
-    const rects = [...faceCopy.querySelectorAll(selector)].map(el => {
+    const rects = selectors.map(selector => Array.from(faceCopy.querySelectorAll(selector), el => {
         const r = el.getBoundingClientRect();
         return { x0: (r.left - box.left) / box.width, y0: (r.top - box.top) / box.height, x1: (r.right - box.left) / box.width, y1: (r.bottom - box.top) / box.height };
-    });
+    }));
     view.remove();
     return rects;
 }

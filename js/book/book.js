@@ -13,12 +13,18 @@
     'use strict';
 
     const { util, data, markdown, content, art, paginate, motion, walkers } = window.Portfolio;
+    const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
+    const QUICK_EGGS = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
+        && new URLSearchParams(location.search).get('eggs') === 'fast';
+    const IDLE_MS = QUICK_EGGS ? 10000 : 180000;
+    const ROLLS_KEY = 'grimoire-d20-rolls';
     const { escapeHtml: esc } = util;
 
     const BOARD_OVERHANG = 10;
     const FONT_FACES = [
         '400 17px "EB Garamond"', 'italic 400 17px "EB Garamond"', '600 17px "EB Garamond"',
-        '400 16px Cinzel', '700 16px Cinzel', '700 30px "Cinzel Decorative"', '64px "Photograph Signature"'
+        '400 16px Cinzel', '700 16px Cinzel', '700 30px "Cinzel Decorative"', '900 30px "Cinzel Decorative"',
+        '64px "Photograph Signature"'
     ];
 
     // Turning feel.
@@ -88,6 +94,8 @@
             this.angles = [];
             this.flights = new Map(); // leaf index -> animation state
             this.flightTarget = null; // spread being turned to
+            this.rifflePrep = null;   // a cold WebGL jump waiting for its page images
+            this.riffling = false;
             this.skipped = new Set(); // leaves a jump moves over at once (hidden until it lands)
             this.pending = null;      // one queued target while a turn is running
             this.frame = null;
@@ -97,6 +105,14 @@
             this.flightDirection = null; // direction of a running (non-interactive) turn
             this.readmes = {};
             this.casting = false;      // a wand spell is playing
+            this.spellKeys = '';
+            this.konami = 0;
+            this.lastEggKey = 0;
+            this.lastActivity = 0;
+            this.idle = false;
+            this.lightSpell = '';
+            this.rolls = 0;
+            try { this.rolls = clamp(Number(localStorage.getItem(ROLLS_KEY)) || 0, 0, 10); } catch { /* session only */ }
         }
 
         async start() {
@@ -121,7 +137,12 @@
             this.inkEnabled = !util.calmEffects();
 
             await Promise.all([this.loadFonts(), this.loadProjects()]);
-            this.build();
+            let chunk = performance.now();
+            for (const _ of this.buildSteps()) {
+                if (performance.now() - chunk < 8) continue;
+                await util.yieldToMain();
+                chunk = performance.now();
+            }
             this.bindEvents();
             this.route({ initial: true });
             this.routed = true;
@@ -175,6 +196,10 @@
         }
 
         build() {
+            for (const _ of this.buildSteps()) { /* resize uses the same layout in one task */ }
+        }
+
+        *buildSteps() {
             this.cancelFlights();
             const layout = (this.layout = this.computeLayout());
             const spread = layout.mode === 'spread';
@@ -192,7 +217,11 @@
 
             // Content pages, measured at the current page size.
             this.chapters = content.buildChapters(this.profile, this.projects, this.readmes);
-            const chapterPages = paginate(this.stage, this.chapters);
+            const chapterPages = [];
+            for (const pages of paginate(this.stage, this.chapters)) {
+                chapterPages.push(...pages);
+                yield;
+            }
             const firstPageOf = {};
             chapterPages.forEach((page, index) => {
                 page.folio = index + 1;
@@ -202,7 +231,7 @@
                 { kind: 'title', html: content.titlePage(this.profile) },
                 { kind: 'contents', html: content.contentsPage(this.chapters, firstPageOf) },
                 ...chapterPages.map(page => ({ kind: 'chapter', ...page })),
-                { kind: 'colophon', html: content.colophon(this.profile) }
+                { kind: 'colophon', html: content.colophon(this.profile, this.rolls >= 10) }
             ];
 
             // The thumb index: where each main chapter starts.
@@ -242,6 +271,8 @@
                 <div class="opening-glow" aria-hidden="true"></div>
                 <div class="candlelight" aria-hidden="true"><span></span></div>`;
             this.leafEls = Array.from(this.bookEl.querySelectorAll('.leaf'));
+            this.pageEls = Array.from(this.bookEl.querySelectorAll('.page[data-page-index]'));
+            this.walkerKey = null;
             this.overlays = Array.from(this.bookEl.querySelectorAll('.turn-shadow, .opening-glow'));
             // Elements that read per-frame values get them directly (not the whole book).
             this.fx = {
@@ -466,7 +497,7 @@
         }
 
         pageEl(index) {
-            return this.bookEl.querySelector(`.leaf [data-page-index="${index}"]`);
+            return this.pageEls[index] ?? null;
         }
 
         // Pages visible at a whole spread: [left page index, right page index] (or the single page).
@@ -505,6 +536,8 @@
                 this.pending = target === this.flightTarget ? null : target;
                 return;
             }
+            if (target === this.rifflePrep?.target) return;
+            this.rifflePrep = null;
             if (target !== this.spread) this.startFlight(target);
         }
 
@@ -513,7 +546,7 @@
         // same direction it starts turning right away (like thumbing through); otherwise it waits.
         turn(direction) {
             if (this.flightTarget === null) {
-                this.goTo(this.spread + direction);
+                this.goTo((this.rifflePrep?.target ?? this.spread) + direction);
                 return;
             }
             const next = clamp((this.pending ?? this.flightTarget) + direction, 0, this.maxProgress);
@@ -548,22 +581,43 @@
             this.requestTick();
         }
 
-        startFlight(target) {
+        riffleLeaves(target) {
+            const direction = Math.sign(target - this.spread);
+            const leaves = Array.from({ length: Math.abs(target - this.spread) },
+                (_, k) => direction > 0 ? this.spread + k : this.spread - 1 - k);
+            if (leaves.length <= RIFFLE_MAX) return { leaves, middle: [] };
+            const tail = leaves.length - (RIFFLE_MAX - RIFFLE_HEAD);
+            return { leaves: [...leaves.slice(0, RIFFLE_HEAD), ...leaves.slice(tail)], middle: leaves.slice(RIFFLE_HEAD, tail) };
+        }
+
+        startFlight(target, prepared = false) {
             const from = this.spread;
             const direction = Math.sign(target - from);
-            let leaves = Array.from({ length: Math.abs(target - from) }, (_, k) => (direction > 0 ? from + k : from - 1 - k));
+            const { leaves, middle } = this.riffleLeaves(target);
+            if (!prepared && leaves.length > 1) {
+                const waiting = this.prepareRiffle?.(leaves, from, target);
+                if (waiting) {
+                    const request = this.rifflePrep = { target };
+                    const start = () => {
+                        if (this.rifflePrep !== request) return;
+                        this.rifflePrep = null;
+                        this.startFlight(target, true);
+                    };
+                    waiting.then(start, start);
+                    return;
+                }
+            }
             // A long jump riffles only the first and last few leaves; the ones in between move
             // straight to the other side while hidden (they'd fly past too fast to read anyway).
-            if (leaves.length > RIFFLE_MAX) {
-                const middle = leaves.slice(RIFFLE_HEAD, leaves.length - (RIFFLE_MAX - RIFFLE_HEAD));
+            if (middle.length) {
                 middle.forEach(j => { this.angles[j] = direction > 0 ? -180 : 0; });
                 // (They stay hidden until the jump lands, though one lies next to the open page:
                 // otherwise it would show on top of it before anything has turned.)
                 this.skipped = new Set(middle);
-                leaves = [...leaves.slice(0, RIFFLE_HEAD), ...leaves.slice(leaves.length - (RIFFLE_MAX - RIFFLE_HEAD))];
             }
             const count = leaves.length;
             const jump = count > 1;
+            this.riffling = jump && glActive();
             const stagger = jump ? Math.min(110, 650 / count) : 0;
             // Opening the closed book: the clasp unlocks first.
             const now = performance.now() + (from === 0 && direction > 0 && this.unlock() ? UNLOCK_MS : 0);
@@ -677,6 +731,7 @@
                 this.removeFlap(this.leafEls[j]);
             });
             this.flights.clear();
+            this.riffling = false;
             this.holding = false;
             this.skipped.clear();
             const landed = this.flightTarget ?? this.spread;
@@ -718,6 +773,8 @@
         }
 
         cancelFlights() {
+            this.rifflePrep = null;
+            this.riffling = false;
             if (this.frame) cancelAnimationFrame(this.frame);
             this.frame = null;
             this.flights.forEach((_, j) => this.removeFlap(this.leafEls[j]));
@@ -834,6 +891,11 @@
 
         // The pages on show and the ones turning: their walkers walk (walkers.js).
         trackWalkers() {
+            let key = `${this.spread}:${this.flightTarget}:${util.calmEffects()}`;
+            for (const [j, flight] of this.flights) if (!flight.hold) key += `:${j}`;
+            if (key === this.walkerKey) return;
+            this.walkerKey = key;
+
             const pages = new Set();
             [this.spread, this.flightTarget].forEach(spread => {
                 if (spread !== null) this.visiblePages(spread).forEach(index => { const page = this.pageEl(index); if (page) pages.add(page); });
@@ -921,6 +983,15 @@
                     }
                 }
             });
+
+            // Skipped leaves cross at once for drawing. Count them at the pace of the visible
+            // leaves for the hourglass, so a long jump starts and ends at the actual spreads.
+            let reading = p;
+            if (this.skipped.size && this.flights.size) {
+                const skipped = this.skipped.size * this.flightDirection;
+                reading = this.spread + (p - this.spread - skipped) * (1 + this.skipped.size / this.flights.size);
+            }
+            this.readingProgress = clamp(reading / Math.max(1, this.maxProgress), 0, 1);
 
             // A closed book is centered on its cover (start) or back cover (end).
             const open = clamp(-this.angles[0] / 180, 0, 1);
@@ -1027,6 +1098,14 @@
 
             document.addEventListener('keydown', event => this.handleKey(event));
             window.addEventListener('wheel', event => this.handleWheel(event), { passive: false });
+            if (!util.calmEffects()) {
+                const activity = () => this.noteActivity();
+                for (const type of ['keydown', 'wheel', 'pointerdown', 'pointermove']) {
+                    window.addEventListener(type, activity, { passive: true });
+                }
+                document.addEventListener('visibilitychange', activity);
+                this.noteActivity();
+            }
 
             this.root.addEventListener('click', event => this.handleClick(event));
 
@@ -1124,7 +1203,7 @@
         // The page lifts in proportion to how far the scroll got toward turning it.
         liftWheelHint(direction, fraction) {
             const wheel = this.wheel;
-            if (fraction <= 0 || util.prefersReducedMotion()) return;
+            if (fraction <= 0 || this.rifflePrep || util.prefersReducedMotion()) return;
             if (wheel.hint === null) {
                 if (this.flightTarget !== null) return; // a page is already turning
                 const target = this.spread + direction;
@@ -1205,7 +1284,7 @@
 
         dragStart(event) {
             this.keyboardTurn = false;
-            if (event.pointerType === 'mouse' || !event.isPrimary || this.flightTarget !== null) return;
+            if (event.pointerType === 'mouse' || !event.isPrimary || this.rifflePrep || this.flightTarget !== null) return;
             if (event.target.closest('a, button, .page-body--scroll')) return;
             this.drag = { id: event.pointerId, x: event.clientX, y: event.clientY, axis: null, direction: 0, leaf: -1, samples: [] };
         }
@@ -1222,7 +1301,7 @@
                 // Swiping left or up turns forward, like reading on.
                 drag.direction = (drag.axis === 'x' ? -dx : -dy) > 0 ? 1 : -1;
                 const target = this.spread + drag.direction;
-                if (target < 0 || target > this.maxProgress || this.flightTarget !== null) {
+                if (target < 0 || target > this.maxProgress || this.rifflePrep || this.flightTarget !== null) {
                     this.drag = null;
                     return;
                 }
@@ -1282,7 +1361,9 @@
         }
 
         handleKey(event) {
-            if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+            if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey
+                || event.target.closest?.('input, textarea, select, [contenteditable]')) return;
+            if (!event.repeat) this.handleEggKey(event.key);
             if (event.key === 'Tab') this.showHint('keys');
             const onControl = event.target.closest('button, a, input, textarea');
             const keys = {
@@ -1297,6 +1378,66 @@
                 event.preventDefault();
                 this.keyboardTurn = true;
                 this.goTo(event.key === 'Home' ? 0 : this.maxProgress);
+            }
+        }
+
+        handleEggKey(key) {
+            const now = performance.now();
+            if (now - this.lastEggKey > 3000) {
+                this.konami = 0;
+                this.spellKeys = '';
+            }
+            this.lastEggKey = now;
+            key = key.length === 1 ? key.toLowerCase() : key;
+            if (key === KONAMI[this.konami]) {
+                this.konami++;
+                if (this.konami === KONAMI.length) {
+                    this.konami = 0;
+                    this.spellKeys = '';
+                    motion.phoenixFeather(this.spellLayer, this.bookEl);
+                    return;
+                }
+            } else {
+                this.konami = key === KONAMI[0] ? (this.konami === 2 ? 2 : 1) : 0;
+            }
+
+            this.spellKeys = /^[a-z]$/.test(key) ? (this.spellKeys + key).slice(-5) : '';
+            const spell = ['lumos', 'nox', 'accio'].find(word => this.spellKeys.endsWith(word));
+            if (!spell) return;
+            this.spellKeys = '';
+            if (spell !== 'accio') {
+                this.lightSpell = spell;
+                this.backdrop.dataset.lightSpell = spell;
+            }
+            window.Portfolio.scene?.typedSpell(spell);
+        }
+
+        noteActivity() {
+            this.lastActivity = performance.now();
+            if (this.idle) {
+                this.idle = false;
+                walkers.setIdle(false);
+            }
+            if (this.idleTimer) return;
+            const check = () => {
+                this.idleTimer = null;
+                if (document.hidden) return;
+                const remaining = IDLE_MS - (performance.now() - this.lastActivity);
+                if (remaining > 0) this.idleTimer = setTimeout(check, remaining);
+                else {
+                    this.idle = true;
+                    walkers.setIdle(true);
+                }
+            };
+            this.idleTimer = setTimeout(check, IDLE_MS);
+        }
+
+        recordRoll() {
+            if (this.rolls >= 10) return;
+            this.rolls++;
+            try { localStorage.setItem(ROLLS_KEY, String(this.rolls)); } catch { /* session only */ }
+            if (this.rolls === 10) {
+                this.bookEl.querySelector('.colophon-achievement')?.classList.remove('is-locked');
             }
         }
 
@@ -1394,6 +1535,9 @@
             if (target === null || this.casting) return;
             if (!util.calmEffects() && origin) {
                 this.casting = true;
+                if (this.prepareRiffle && Math.abs(target - this.spread) > 1) {
+                    this.prepareRiffle(this.riffleLeaves(target).leaves, this.spread, target)?.catch(() => {});
+                }
                 if (seal) await motion.breakSeal(origin);
                 // The wand comes from whichever side has room.
                 const rect = origin.getBoundingClientRect();
