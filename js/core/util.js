@@ -93,6 +93,7 @@
     // Effects that only decorate (the wand, sparks, ink, walkers, the raven's flight) are left
     // out for reduced motion and in soft quality.
     const calmEffects = () => prefersReducedMotion() || renderQuality().soft;
+    const yieldToMain = () => globalThis.scheduler?.yield?.() ?? new Promise(resolve => setTimeout(resolve, 0));
 
     async function copyText(text) {
         try {
@@ -112,6 +113,7 @@
         reducedMotionQuery,
         prefersReducedMotion,
         nextFrame,
+        yieldToMain,
         copyText,
         renderQuality,
         takeGlCanvas: () => { const canvas = glCanvas; glCanvas = null; return canvas; },

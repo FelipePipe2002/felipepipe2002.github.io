@@ -20,10 +20,13 @@ export function createCaptures({ html, renderer, assets }) {
     const ready = new Map();   // same keys -> the texture, once captured (usable in the same frame)
     const captureStats = { count: 0, ms: 0, last: 0 };
     const jobs = [];
-    let capturing = false;
+    let capturing = null;
     let moving = false;        // leaves are moving (background captures wait)
     let stillSince = 0;        // when they last stopped
     let disposed = false;
+    let wake = null;
+    let wakeAt = Infinity;
+    let waitingForIdle = false;
     const retries = new Map(); // key -> times retaken because its fonts hadn't applied
     const faceEl = (j, side) => leafEls[j].querySelector(side === 'front' ? ':scope > .face--front' : ':scope > .face--back');
 
@@ -34,41 +37,62 @@ export function createCaptures({ html, renderer, assets }) {
         const ask = () => requestIdleCallback(deadline => (deadline.didTimeout || deadline.timeRemaining() >= 6 ? resolve() : ask()), { timeout: 2000 });
         ask();
     });
-    function enqueue(job, urgent) {
-        if (urgent) jobs.unshift(job);
-        else jobs.push(job);
-        // (Started after this task, never inside it: a capture asked for while a frame is being
-        // drawn would make that frame late.)
-        setTimeout(pump, 0);
+    const priorityOf = urgent => urgent === true ? 2 : urgent === 'turn' ? 1 : 0;
+    const inMotion = () => moving || html.flights.size > 0;
+    function schedule(delay = 0) {
+        const at = performance.now() + delay;
+        if (disposed || capturing || !jobs.length || at >= wakeAt) return;
+        clearTimeout(wake);
+        wakeAt = at;
+        wake = setTimeout(() => {
+            wake = null;
+            wakeAt = Infinity;
+            pump();
+        }, delay);
     }
-    async function pump() {
+    function enqueue(job) {
+        const after = jobs.findIndex(other => other.priority < job.priority);
+        jobs.splice(after < 0 ? jobs.length : after, 0, job);
+        schedule();
+    }
+    async function pump(idle = false) {
         if (capturing || !jobs.length || disposed) return;
         const job = jobs[0];
-        // (Background captures wait until leaves have been still for a moment: a page that has
-        // just landed settles without a capture stealing its frames.)
-        if (!job.urgent && (moving || performance.now() - stillSince < 500)) {
-            setTimeout(pump, 150);
-            return;
+        // Recheck even after the idle callback: a turn may have started while it was pending.
+        // Riffle preparation can run immediately at rest; background work waits for settling.
+        if (html.riffling || (job.priority < 2 && inMotion())) return;
+        if (!job.priority) {
+            const cooldown = stillSince + 500 - performance.now();
+            if (cooldown > 0) { schedule(cooldown); return; }
+            if (!idle) {
+                if (!waitingForIdle) {
+                    waitingForIdle = true;
+                    idleSlot().then(() => {
+                        waitingForIdle = false;
+                        pump(true);
+                    });
+                }
+                return;
+            }
         }
-        if (!job.urgent) await idleSlot();
-        if (capturing || jobs[0] !== job || disposed) return pump();
         jobs.shift();
-        capturing = true;
-        try { await job(); } finally {
-            capturing = false;
-            setTimeout(pump, 0);
+        capturing = job();
+        try { await capturing; } finally {
+            capturing = null;
+            schedule();
         }
     }
     function snap(j, side, quality = 'full', urgent = true) {
+        if (disposed) return Promise.resolve(null);
         const key = `${j}:${side}:${quality}`;
         if (snaps.has(key)) {
             const entry = snaps.get(key);
             // A queued background capture that's now needed: move it to the front.
-            if (urgent && !entry.job.urgent && jobs.includes(entry.job)) {
+            const priority = priorityOf(urgent);
+            if (priority > entry.job.priority && jobs.includes(entry.job)) {
                 jobs.splice(jobs.indexOf(entry.job), 1);
-                entry.job.urgent = true;
-                jobs.unshift(entry.job);
-                setTimeout(pump, 0);
+                entry.job.priority = priority;
+                enqueue(entry.job);
             }
             return entry.promise;
         }
@@ -76,10 +100,15 @@ export function createCaptures({ html, renderer, assets }) {
         const promise = new Promise((resolve, reject) => {
             job = async () => {
                 try {
+                    if (disposed) { resolve(null); return; }
+                    // A full image that arrived while the small one waited serves the riffle.
+                    const full = quality === 'low' && ready.get(`${j}:${side}:full`);
+                    if (full) { resolve(full); return; }
                     const t0 = performance.now();
                     const face = faceEl(j, side);
-                    if (!face || disposed) { resolve(null); return; } // (the HTML book was rebuilt)
+                    if (!face) { resolve(null); return; } // (the HTML book was rebuilt)
                     const canvas = await snapshotFace(face, { scale: quality === 'low' ? SNAP_LOW : SNAP_FULL, blank: quality === 'blank' });
+                    if (disposed) { resolve(null); return; }
                     const t = new THREE.CanvasTexture(canvas);
                     t.colorSpace = THREE.SRGBColorSpace;
                     t.anisotropy = assets.maxAniso;
@@ -103,10 +132,10 @@ export function createCaptures({ html, renderer, assets }) {
                     } else if (canvas.fontsApplied) retries.delete(key);
                 } catch (error) { reject(error); }
             };
-            job.urgent = urgent;
+            job.priority = priorityOf(urgent);
         });
         snaps.set(key, { promise, job });
-        enqueue(job, urgent);
+        enqueue(job);
         return promise;
     }
     // Pages are captured as they look once inked in ('full', and 'low' for riffles); a page that
@@ -220,15 +249,24 @@ export function createCaptures({ html, renderer, assets }) {
 
     return {
         snap, texture, faceEl, awaitsInk, live, resume,
+        has: (j, side, quality) => ready.has(`${j}:${side}:${quality}`),
+        current: () => capturing,
         hasLive: () => lives.size > 0,
         SCALE: SNAP_FULL,
         setMoving(on) {
-            if (moving && !on) stillSince = performance.now();
+            if (moving && !on) {
+                stillSince = performance.now();
+                schedule();
+            }
             moving = on;
         },
         stats: () => ({ count: captureStats.count, avgMs: Math.round(captureStats.ms / Math.max(1, captureStats.count)), lastMs: Math.round(captureStats.last), queued: jobs.length }),
         dispose() {
             disposed = true;
+            clearTimeout(wake);
+            // Unblock any turn preparation awaiting this set of leaves.
+            jobs.splice(0).forEach(job => job());
+            stale.forEach(timer => clearTimeout(timer));
             if (html.inkGate) html.inkGate = null;
             observer.disconnect();
             ready.forEach(t => t.dispose());

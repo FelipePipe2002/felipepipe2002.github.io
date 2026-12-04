@@ -48,49 +48,65 @@
         }
     }
 
-    // Returns [{ chapterId, chapterTitle, quest, html, isChapterStart, overflows }]
-    function paginate(container, chapters) {
-        const { page, body } = createMeasurePage(container);
+    // Test whole pages instead of forcing layout after each appended block. A prefix that
+    // fits keeps fitting when we remove blocks from its end, so only a split needs a search.
+    function flowBlocks(body, header, blocks) {
+        const markup = blocks.map(blockHtml);
         const pages = [];
-
-        for (const chapter of chapters) {
-            const header = chapter.header ?? content.chapterHeader(chapter);
-            // Measure with the same styles the real page will have.
-            page.classList.toggle('page--quest', Boolean(chapter.quest));
-
-            // Lay the blocks out page by page (each page = a list of block markup).
-            const chapterPages = [[]];
-            body.innerHTML = header;
-            for (const block of chapter.blocks) {
-                const markup = blockHtml(block);
-                const current = chapterPages[chapterPages.length - 1];
-                body.insertAdjacentHTML('beforeend', markup);
-                if (overflows(body) && current.length) {
-                    // Doesn't fit: it starts the next page (a continuation gets normal spacing there).
-                    const fresh = blockHtml(typeof block === 'string' ? block : { html: block.html });
-                    chapterPages.push([fresh]);
-                    body.innerHTML = fresh;
-                } else {
-                    current.push(markup);
+        let start = 0;
+        do {
+            if (start && typeof blocks[start] !== 'string') markup[start] = blockHtml({ html: blocks[start].html });
+            const prefix = start ? '' : header;
+            const fits = end => {
+                body.innerHTML = prefix + markup.slice(start, end).join('');
+                return !overflows(body);
+            };
+            let end = markup.length;
+            if (!fits(end) && end > start + 1) {
+                let lo = start + 1;
+                let hi = end;
+                while (hi - lo > 1) {
+                    const mid = Math.floor((lo + hi) / 2);
+                    if (fits(mid)) lo = mid;
+                    else hi = mid;
                 }
+                end = lo;
             }
-            balanceEnding(chapterPages, body);
-
-            chapterPages.forEach((blocks, i) => {
-                body.innerHTML = (i === 0 ? header : '') + blocks.join('');
-                pages.push({
-                    chapterId: chapter.id,
-                    chapterTitle: chapter.title,
-                    quest: Boolean(chapter.quest),
-                    html: body.innerHTML,
-                    isChapterStart: i === 0,
-                    overflows: overflows(body)
-                });
-            });
-        }
-
-        page.remove();
+            pages.push(markup.slice(start, end));
+            start = end;
+        } while (start < markup.length);
         return pages;
+    }
+
+    // Yields one chapter's pages at a time.
+    function* paginate(container, chapters) {
+        const { page, body } = createMeasurePage(container);
+
+        try {
+            for (const chapter of chapters) {
+                const header = chapter.header ?? content.chapterHeader(chapter);
+                // Measure with the same styles the real page will have.
+                page.classList.toggle('page--quest', Boolean(chapter.quest));
+
+                // Lay the blocks out page by page (each page = a list of block markup).
+                const chapterPages = flowBlocks(body, header, chapter.blocks);
+                balanceEnding(chapterPages, body);
+
+                yield chapterPages.map((blocks, i) => {
+                    body.innerHTML = (i === 0 ? header : '') + blocks.join('');
+                    return {
+                        chapterId: chapter.id,
+                        chapterTitle: chapter.title,
+                        quest: Boolean(chapter.quest),
+                        html: body.innerHTML,
+                        isChapterStart: i === 0,
+                        overflows: overflows(body)
+                    };
+                });
+            }
+        } finally {
+            page.remove();
+        }
     }
 
     window.Portfolio.paginate = paginate;

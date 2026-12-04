@@ -280,12 +280,17 @@ export function createDesk(assets) {
 
     const stack = new THREE.Group();
     let y = 0;
-    [[330, 58, 230, 0x7a2a22, 0.04], [300, 52, 210, 0x2e5238, Math.PI / 2 + 0.12], [345, 64, 244, 0x6a4529, -0.07]].forEach(([w, h, d, color, rot], i) => {
-        const book = oldBook(assets, w, h, d, color, i);
+    const tomes = [
+        [230, 58, 330, 0x7a2a22, -0.08, ['Advanced Pointer', 'Arithmetic']],
+        [210, 52, 300, 0x2e5238, 0.12, ['Hogwash and', 'Heap Corruption']],
+        [244, 64, 345, 0x6a4529, 0.04, ['A Field Guide', 'to Recursion']]
+    ].map(([w, h, d, color, tilt, titleLines], i) => {
+        const book = oldBook(assets, w, h, d, color, i, titleLines);
         book.position.y = y;
-        book.rotation.y = rot;
+        book.rotation.y = Math.PI / 2 + tilt;
         y += h;
         stack.add(book);
+        return book;
     });
     // A loose note left on top of the stack; now and then a draft lifts its free end and lets it
     // settle again (stepNote).
@@ -426,20 +431,24 @@ export function createDesk(assets) {
     const flameWorld = new THREE.Vector3();
     let lit = 1;          // 0 snuffed … 1 burning
     let litTarget = 1;
+    let flameTarget = 1;
     let smokeStart = -10;
     let die = null;       // the d20 in flight: { v, w (spin), still (s at rest so far) }
     let turn = null;      // { start }
-    let sand = 0;         // the share of sand in the bottom bulb
-    let falling = 0;      // > 0 while sand falls (the stream shows)
+    let sand = null;      // the share of sand in the bottom bulb
+    let flipOffset = 0;   // sand displaced by a flip, settling back to the reading level
     let levitate = null;  // { start }
+    let twitchAt = -1;
+    let pulledTome = null;
     let lastT = 0;
     let bounds = { wall: -240, back: -560, front: 70, left: () => -800, right: () => 800, bookLeft: -500, bookRight: 500, deskY: -400, distance: 1100, pageGap: 44 }; // (where the d20 may go; set by layout)
 
-    function update(t, reading = 0) {
+    function update(t, reading = 0, idle = false) {
         const dt = Math.min(0.05, t - (lastT || t));
         lastT = t;
         // The flame (and its light) fade out when snuffed, back in when lit again.
-        lit += Math.sign(litTarget - lit) * Math.min(Math.abs(litTarget - lit), dt * (litTarget ? 2.5 : 6));
+        const glow = litTarget * flameTarget * (idle ? 0.73 : 1);
+        lit += Math.sign(glow - lit) * Math.min(Math.abs(glow - lit), dt * (litTarget ? 2.5 : 6));
         const flicker = 0.82 + 0.1 * Math.sin(t * 7.3) + 0.06 * Math.sin(t * 13.1 + 1.3) + 0.04 * Math.sin(t * 23.7);
         // (Snuffed, its light goes out with it: the room keeps only the moon and the faint fill.)
         light.intensity = CANDLE * lit * flicker;
@@ -452,7 +461,7 @@ export function createDesk(assets) {
         flame.position.x = sway;
         core.scale.set(8 * lit, 20 * (0.9 + 0.2 * flicker) * lit, 1);
         core.position.x = sway * 0.6;
-        blue.material.opacity = 0.55 * lit;
+        blue.material.opacity = Math.min(1, 0.55 * lit);
         flames.forEach(o => { o.visible = lit > 0.02; });
         // (The wick's ember glows on a few seconds after the flame is out.)
         const afterglow = litTarget ? 0 : Math.max(0, 1 - (t - smokeStart) / 4);
@@ -484,6 +493,14 @@ export function createDesk(assets) {
         }
         stepHourglass(t, dt, reading);
         stepQuill(t);
+        for (const tome of tomes) {
+            const target = tome === pulledTome ? 66 : 0;
+            tome.position.z = THREE.MathUtils.damp(tome.position.z, target, 9, dt);
+            tome.position.x = tome.position.z * 0.22;
+            tome.userData.title.visible = tome.position.z > 8;
+        }
+        note.position.x = 30 + tomes[2].position.x;
+        note.position.z = 34 + tomes[2].position.z;
         stepNote(t);
     }
 
@@ -588,8 +605,9 @@ export function createDesk(assets) {
                 const dot = rel.copy(n).applyQuaternion(d20.quaternion).dot(up);
                 if (dot > bestDot) { bestDot = dot; best = i; }
             });
+            const summoned = die.summoned;
             die = null;
-            api.onRolled?.(d20, best + 1);
+            if (!summoned) api.onRolled?.(d20, best + 1);
         }
     }
     // The die is over the pages on screen (higher than their bottom edge seen from the camera).
@@ -614,41 +632,59 @@ export function createDesk(assets) {
         return true;
     }
 
+    function summonDie() {
+        if (die) return;
+        const p = d20.position;
+        const aimX = (bounds.bookLeft + bounds.bookRight) / 2;
+        die = {
+            start: lastT,
+            still: 0,
+            summoned: true,
+            v: new THREE.Vector3((aimX - p.x) * 0.75, 370, (bounds.wall + D20 + 15 - p.z) * 1.8),
+            w: new THREE.Vector3(-4, 1, 2)
+        };
+    }
+
     // The hourglass: its sand runs down as the book is read, a little with every page; turned
     // over, the sand that was below is now above, and runs down again to the reading level.
     function stepHourglass(t, dt, reading) {
+        const previous = sand;
+        const flipping = !!turn;
+        let slide = 0;
         if (turn) {
             const u = Math.min(1, (t - turn.start) / 0.9);
             const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
             hourglassPivot.rotation.z = e * Math.PI;
             hourglassPivot.position.y = 70 + Math.sin(u * Math.PI) * 25;
-            if (u >= 1) { turn = null; sand = 1 - sand; hourglassPivot.rotation.z = 0; hourglassPivot.position.y = 70; }
-        } else {
-            // (Sand falls at a steady rate; going back pages it settles back gently.)
-            const gap = reading - sand;
-            const rate = gap > 0 ? 0.08 : 0.5;
-            const step = Math.sign(gap) * Math.min(Math.abs(gap), dt * rate);
-            sand += step;
-            falling = gap > 0.0015 ? 1 : 0;
-        }
-        const hb = Math.max(0.5, 44 * Math.sqrt(sand));
-        const ht = Math.max(0.5, 44 * Math.sqrt(1 - sand));
-        const rb = 0.08 + 0.92 * Math.sqrt(sand);
-        const rt = 0.08 + 0.92 * Math.sqrt(1 - sand);
-        // While it turns over, past halfway the sand in each bulb slides toward its new low end:
-        // the old bottom pile into a funnel at the neck, the old top funnel into a pile on the
-        // plate that's now underneath, so nothing jumps when the turn ends.
-        let slide = 0;
-        if (turn) {
-            const u = Math.min(1, (t - turn.start) / 0.9);
-            const k = Math.max(0, Math.min(1, (u - 0.45) / 0.55));
+            // Past halfway, the sand in each bulb slides to its new low end.
+            const k = THREE.MathUtils.clamp((u - 0.45) / 0.55, 0, 1);
             slide = k * k * (3 - 2 * k);
+            sand ??= reading;
+            if (u >= 1) {
+                turn = null;
+                sand = 1 - sand;
+                flipOffset = sand - reading;
+                hourglassPivot.rotation.z = 0;
+                hourglassPivot.position.y = 70;
+                slide = 0;
+            }
+        } else {
+            const rate = flipOffset < 0 ? 0.08 : 0.5;
+            flipOffset -= Math.sign(flipOffset) * Math.min(Math.abs(flipOffset), dt * rate);
+            sand = THREE.MathUtils.clamp(reading + flipOffset, 0, 1);
         }
+        stream.visible = !flipping && previous !== null && sand - previous > 0.00001 && sand < 0.995;
+        if (!flipping && sand === previous) return;
+        const bottom = Math.sqrt(sand);
+        const top = Math.sqrt(1 - sand);
+        const hb = Math.max(0.5, 44 * bottom);
+        const ht = Math.max(0.5, 44 * top);
+        const rb = 0.08 + 0.92 * bottom;
+        const rt = 0.08 + 0.92 * top;
         sandBelow.scale.set(rb, hb, rb);
         sandBelow.position.y = (10 + hb / 2) + ((70 - hb / 2) - (10 + hb / 2)) * slide;
         sandAbove.scale.set(rt, ht, rt);
         sandAbove.position.y = (70 + ht / 2) + ((130 - ht / 2) - (70 + ht / 2)) * slide;
-        stream.visible = !turn && falling > 0 && sand < 0.995;
         stream.scale.y = Math.max(0.5, 60 - hb);
         stream.position.y = (70 + 10 + hb) / 2;
     }
@@ -656,7 +692,13 @@ export function createDesk(assets) {
     // Wingardium Leviosa: the quill rises out of the inkwell, floats, turning slowly, and
     // drifts back down into it.
     function stepQuill(t) {
-        if (!levitate) return;
+        if (!levitate) {
+            if (twitchAt < 0) return;
+            const p = Math.min(1, (t - twitchAt) / 0.44);
+            quill.rotation.z = quillRest.rotation.z + Math.sin(p * 4 * Math.PI) * (1 - p) * 0.12;
+            if (p === 1) twitchAt = -1;
+            return;
+        }
         const u = (t - levitate.start) / 4.2;
         if (u >= 1) {
             levitate = null;
@@ -703,7 +745,11 @@ export function createDesk(assets) {
         { object: d20Holder, act: castD20 },
         { object: quill, act: castQuill },
         { object: candle, act: toggleCandle },
-        { object: hourglass, act: turnHourglass }
+        { object: hourglass, act: turnHourglass },
+        ...tomes.map(object => ({
+            object,
+            act: () => { pulledTome = pulledTome === object ? null : object; }
+        }))
     ];
     // The d20 and the quill answer a spell: the wand appears over them first (onCast, in the
     // scene), then they move.
@@ -715,6 +761,7 @@ export function createDesk(assets) {
     async function castQuill() {
         if (levitate) return;
         await api.onCast?.(quill, 'Wingardium Leviosa');
+        twitchAt = -1;
         levitate = { start: lastT };
     }
     function toggleCandle() {
@@ -730,11 +777,30 @@ export function createDesk(assets) {
     // ndc: the pointer in normalised device coordinates. Returns the thing hit, or null.
     function pick(ndc, camera) {
         raycaster.setFromCamera(ndc, camera);
-        for (const target of targets) if (raycaster.intersectObject(target.object, true).length) return target;
-        return null;
+        let nearest = Infinity;
+        let picked = null;
+        for (const target of targets) {
+            const hit = raycaster.intersectObject(target.object, true).find(({ object }) => object.visible);
+            if (!hit || hit.distance >= nearest) continue;
+            nearest = hit.distance;
+            picked = target;
+        }
+        return picked;
     }
 
-    const api = { group, light, layout, update, pick, dieOverPages, castD20, castQuill, toggleCandle, turnHourglass, onCast: null, onRolled: null };
+    const api = {
+        group, light, layout, update, pick, dieOverPages, castD20, castQuill, toggleCandle, turnHourglass,
+        twitchQuill() { if (!levitate) twitchAt = lastT; },
+        typedSpell(spell) {
+            if (spell === 'accio') summonDie();
+            else {
+                litTarget = 1;
+                flameTarget = spell === 'lumos' ? 1.6 : 0.52;
+                smokeStart = -10;
+            }
+        },
+        onCast: null, onRolled: null
+    };
     return api;
 }
 
@@ -837,7 +903,7 @@ function noteTexture(canvasTexture) {
     });
 }
 
-function oldBook(assets, w, h, d, color, i) {
+function oldBook(assets, w, h, d, color, i, titleLines) {
     const book = new THREE.Group();
     const leather = assets.pbr('leather_white', [0.8, 0.8], { color, normalScale: 2, roughness: 0.7 });
     const pages = new THREE.MeshStandardMaterial({ map: pageBlockTexture(assets.canvasTexture, i), roughness: 0.95 });
@@ -868,8 +934,23 @@ function oldBook(assets, w, h, d, color, i) {
     spine.scale.set(0.35, 1, 1);
     spine.position.set(-w / 2, h / 2, 0);
     book.add(block, lower, upper, spine);
+    const letters = assets.canvasTexture(320, 112, (g, tw, th) => {
+        g.font = 'bold 34px Georgia';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillStyle = '#efd296';
+        titleLines.forEach((line, n) => g.fillText(line, tw / 2, th / 2 + (n - 0.5) * 38, tw - 14));
+    });
+    // Set the label near the visible end of the spine, clear of the chamberstick.
+    const lettering = new THREE.Mesh(new THREE.PlaneGeometry(d * 0.27, h * 0.72),
+        new THREE.MeshStandardMaterial({ map: letters, transparent: true, alphaTest: 0.15, depthWrite: false, emissive: 0xa57934, emissiveMap: letters, emissiveIntensity: 0.35 }));
+    lettering.rotation.y = -Math.PI / 2;
+    lettering.position.set(-w / 2 - h * 0.175 - 0.5, h / 2, d * 0.365);
+    lettering.visible = false;
+    book.add(lettering);
+    book.userData.title = lettering;
     const gold = assets.materials.brass;
-    [-0.3, 0.3].forEach(k => {
+    [-0.3, 0.19].forEach(k => {
         const band = new THREE.Mesh(new THREE.TorusGeometry(h / 2, 1.6, 6, 16, Math.PI), gold);
         band.scale.set(0.37, 1, 1);
         band.rotation.set(0, 0, Math.PI / 2);

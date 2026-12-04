@@ -43,19 +43,17 @@
 
     async function start() {
         Portfolio.createEmbers(document.getElementById('ember-field'));
-        let profile;
-        try {
-            profile = await Portfolio.data.loadProfile();
-        } catch (error) {
-            console.error('Failed to load profile:', error);
-            showLoadError();
-            return;
-        }
+        const profile = await Portfolio.data.loadProfile();
         // (Kept on the namespace so the WebGL scene can follow and set the open page.)
         Portfolio.htmlBook = new Portfolio.Book(root, { profile });
         await Portfolio.htmlBook.start();
         showGpuNote();
+        return Portfolio.htmlBook;
     }
 
-    start();
+    Portfolio.bookReady = start().catch(error => {
+        console.error('Failed to open the grimoire:', error);
+        showLoadError();
+        return null;
+    });
 })();

@@ -178,9 +178,9 @@
     }
 
     // A dark feather drifting down, swaying, fading.
-    function feather(layer, x, y, dir = 1) {
+    function feather(layer, x, y, dir = 1, phoenix = false) {
         const el = document.createElement('span');
-        el.className = 'raven-feather';
+        el.className = phoenix ? 'raven-feather phoenix-feather' : 'raven-feather';
         el.style.cssText = `left:${x}px;top:${y}px`;
         layer.appendChild(el);
         const sway = 26 * dir;
@@ -189,7 +189,13 @@
             { transform: `translate(calc(-50% + ${sway}px), calc(-50% + 30px)) rotate(25deg)`, opacity: 0.9, offset: 0.25 },
             { transform: `translate(calc(-50% - ${sway * 0.6}px), calc(-50% + 70px)) rotate(-18deg)`, opacity: 0.8, offset: 0.55 },
             { transform: `translate(calc(-50% + ${sway * 0.4}px), calc(-50% + 115px)) rotate(14deg)`, opacity: 0 }
-        ], { duration: 2400, easing: 'ease-in-out' }).finished.then(() => el.remove());
+        ], { duration: phoenix ? 4400 : 2400, easing: 'ease-in-out' }).finished.then(() => el.remove());
+    }
+
+    function phoenixFeather(layer, book) {
+        if (reduced()) return;
+        const { x, rect } = centerOf(book);
+        feather(layer, x, Math.max(26, rect.top + 35), 1, true);
     }
 
     // ---------- ink reveal ----------
@@ -202,6 +208,7 @@
         Array.from(container?.children || []).forEach((child, n) => child.style.setProperty('--n', n));
         page.classList.remove('awaits-ink');
         page.classList.add('is-inking');
+        window.Portfolio.scene?.pageInked();
         setTimeout(() => page.classList.remove('is-inking'), 2200);
     }
 
@@ -279,5 +286,5 @@
             `<span class="mote" style="--x:${(i * 41 + 13) % 100}%;--y:${(i * 29 + 31) % 100}%;--t:${(i % 6) * 0.9}s;--s:${1.5 + (i % 3)}px"></span>`).join('')}</div>`;
     }
 
-    window.Portfolio.motion = { castSpell, speak, sparks, createMotes, breakSeal, mendSeal, sendRaven, inkPage, createBackdrop, bindCandlelight, dust, wait };
+    window.Portfolio.motion = { castSpell, speak, sparks, createMotes, breakSeal, mendSeal, sendRaven, phoenixFeather, inkPage, createBackdrop, bindCandlelight, dust, wait };
 })();

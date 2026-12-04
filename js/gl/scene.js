@@ -20,9 +20,25 @@ const FOG = 0x0a0910;
 const root = document.documentElement;
 
 export async function startScene({ canvas }) {
-    const loaderEl = showLoader();
-    const html = await htmlBookReady();
+    const loader = showLoader();
+    try {
+        const scene = await buildScene(canvas, loader);
+        loader.finish();
+        return scene;
+    } catch (error) {
+        loader.remove();
+        throw error;
+    }
+}
+
+async function buildScene(canvas, loader) {
+    const html = await window.Portfolio.bookReady;
+    if (!html) throw new Error('The HTML book is unavailable');
     await document.fonts.ready;
+    // Keep the room, desk and book builds in separate tasks behind the loading screen.
+    const { yieldToMain } = window.Portfolio.util;
+    loader.phase(2, 'Building the library…');
+    await yieldToMain();
 
     const view = createRenderer(canvas);
     const assets = createAssets(view.renderer);
@@ -35,8 +51,11 @@ export async function startScene({ canvas }) {
     const skyLight = new THREE.DirectionalLight(0xa9bcff, 0.4);
     skyLight.position.set(900, 1100, 700);
     scene.add(ambient, skyLight);
+    await yieldToMain();
     const library = createLibrary(assets, { ambient, skyLight, scene });
+    await yieldToMain();
     const desk = createDesk(assets);
+    if (html.lightSpell) desk.typedSpell(html.lightSpell);
     scene.add(library.group, desk.group, desk.light);
 
     // The candle's light on the pages, over both the HTML pages and the 3D ones.
@@ -47,6 +66,7 @@ export async function startScene({ canvas }) {
 
     let book = null;
     let introPlayed = false;
+    let sceneReady = false;
     let active = false;     // the scene is drawing (two-page layout, not the HTML view)
     let htmlView = false;   // the HTML book shown on its own (dev)
 
@@ -58,6 +78,7 @@ export async function startScene({ canvas }) {
             book.dispose();
         }
         book = createBook({ assets, renderer: view.renderer, html });
+        lastSpread = null;
         scene.add(book.group);
         layout();
         await book.start();
@@ -122,6 +143,7 @@ export async function startScene({ canvas }) {
 
     function setActive(on) {
         active = on;
+        html.prepareRiffle = on ? (leaves, from, target) => book.prepareRiffle(leaves, from, target) : null;
         root.classList.toggle('gl-active', on);
         canvas.style.visibility = on ? '' : 'hidden';
         pageLight.hidden = !on;
@@ -135,7 +157,7 @@ export async function startScene({ canvas }) {
     window.addEventListener('resize', () => {
         clearTimeout(resizeTimer);
         resizeTimer = setTimeout(() => {
-            if (htmlView) return;
+            if (htmlView || !sceneReady) return;
             const spread = html.layout.mode === 'spread';
             if (spread !== active) setActive(spread);
             layout();
@@ -187,6 +209,7 @@ export async function startScene({ canvas }) {
         if (motion) motion.speak(html.spellLayer, anchorAt(head), 'Hoo-hoo!');
     };
     desk.onRolled = (die, value) => {
+        html.recordRoll();
         const motion = window.Portfolio.motion;
         if (!motion) return;
         const el = anchorAt(die);
@@ -237,30 +260,31 @@ export async function startScene({ canvas }) {
         if (hide) wasHidden = true;
         else if (wasHidden) { wasHidden = false; book.resume(); }
         else if (!html.flights.size) book.resume();
-        html.bookEl.classList.toggle('gl-covered', html.angles[0] > -179.9 || html.angles[html.leafEls.length - 1] < -0.1);
+        const covered = html.angles[0] > -179.9 || html.angles[html.leafEls.length - 1] < -0.1;
+        html.bookEl.classList.toggle('gl-covered', covered);
+        book.updatePrints(hide || covered);
         placePageLight(book.shift);
-        desk.update(t, html.spread / Math.max(1, html.maxProgress));
+        desk.update(t, html.readingProgress, html.idle);
         library.update(t);
         view.render(scene);
     }
 
+    loader.phase(3, 'Preparing the covers and room textures…');
+    await yieldToMain();
     await Promise.all([assets.loaded(), makeBook()]);
     // Compile every shader now (a turning sheet included), not on the frame something first appears.
     const cool = book.warmUp();
     // (three.js compiles only what's visible, and the browser finishes a shader only when it
     // first draws with it: the turn shadows, the deeper tabs, the owl, the ghost and the like
-    // start hidden, and would each stall the frame they first appear in. So one frame is drawn
-    // with all of them shown, behind the loading screen.)
+    // start hidden, and would each stall the frame they first appear in. So they are drawn
+    // behind the loading screen.)
     const hidden = [];
     scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } });
-    // (Compiled in parallel where the browser can (compileAsync), not in one long task.)
-    if (view.renderer.compileAsync) await view.renderer.compileAsync(scene, view.camera);
-    else view.renderer.compile(scene, view.camera);
-    view.render(scene);
+    await warmScene(scene, view, book.introTextures(), yieldToMain, loader);
     hidden.forEach(o => { o.visible = false; });
     setTimeout(cool, 1500);
+    sceneReady = true;
     setActive(html.layout.mode === 'spread');
-    hideLoader(loaderEl);
     book.playIntro(); // the cover's name writes itself, its tooling draws in
     introPlayed = true;
 
@@ -269,12 +293,16 @@ export async function startScene({ canvas }) {
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     async function settle(maxMs = 10000) {
         const end = performance.now() + maxMs;
-        while ((html.flights.size || html.flightTarget !== null || html.casting) && performance.now() < end) await sleep(50);
+        while ((html.flights.size || html.rifflePrep || html.flightTarget !== null || html.casting) && performance.now() < end) await sleep(50);
         await sleep(300);
     }
     return {
         html,
         get book() { return book; },
+        typedSpell(spell) {
+            if (active || spell !== 'accio') desk.typedSpell(spell);
+        },
+        pageInked() { if (active) desk.twitchQuill(); },
         turn(dir) { html.turn(dir > 0 ? 1 : -1); },
         riffle(count = 10) {
             const target = html.spread + count <= html.maxProgress - 1 ? html.spread + count : Math.max(1, html.spread - count);
@@ -319,28 +347,86 @@ export async function startScene({ canvas }) {
     };
 }
 
-// The HTML book, once it's built and laid out.
-function htmlBookReady() {
-    return new Promise(resolve => {
-        const check = () => {
-            const html = window.Portfolio && window.Portfolio.htmlBook;
-            if (html && html.leafEls && document.body.classList.contains('is-ready')) resolve(html);
-            else setTimeout(check, 50);
-        };
-        check();
+async function warmScene(scene, view, introTextures, yieldToMain, loader) {
+    const { renderer, camera } = view;
+    const textures = new Set(introTextures);
+    const objects = [];
+    const addTexture = texture => {
+        if (texture?.isTexture && !texture.isRenderTargetTexture && texture.image) textures.add(texture);
+    };
+    scene.traverse(object => {
+        if (!object.material) return;
+        objects.push([object, object.layers.mask]);
+        for (const material of [].concat(object.material)) {
+            for (const value of Object.values(material)) addTexture(value);
+            for (const uniform of Object.values(material.uniforms || {})) addTexture(uniform.value);
+        }
     });
+    // Upload the actual textures ahead of their first draw, in small tasks. This keeps their
+    // resolution and sampler settings, while avoiding a single long burst of driver work.
+    loader.phase(4, 'Uploading textures…');
+    await yieldToMain();
+    let started = performance.now();
+    let uploaded = 0;
+    for (const texture of textures) {
+        renderer.initTexture(texture);
+        uploaded++;
+        if (performance.now() - started >= 8) {
+            loader.advance(uploaded, textures.size);
+            await yieldToMain();
+            started = performance.now();
+        }
+    }
+    loader.phase(5, 'Warming up the lighting…');
+    await yieldToMain();
+    if (renderer.compileAsync) await renderer.compileAsync(scene, camera);
+    else renderer.compile(scene, camera);
+
+    // Finish programs at their first draw, in batches. Layers leave every light in the scene
+    // and keep the renderable descendants of masked parents available for their own batch.
+    objects.forEach(([object]) => { object.layers.mask = 0; });
+    const batch = 48;
+    for (let i = 0; i < objects.length; i += batch) {
+        await yieldToMain();
+        const visible = objects.slice(i, i + batch);
+        visible.forEach(([object, mask]) => { object.layers.mask = mask; });
+        view.render(scene);
+        visible.forEach(([object]) => { object.layers.mask = 0; });
+        loader.advance(Math.min(i + batch, objects.length), objects.length);
+    }
+    objects.forEach(([object, mask]) => { object.layers.mask = mask; });
 }
 
-// A candle and a line while the textures load and the first pages are captured.
 function showLoader() {
     const el = document.createElement('div');
     el.className = 'gl-loader';
-    el.setAttribute('role', 'status');
-    el.innerHTML = '<span class="loader-flame"></span><span class="loader-candle"></span><p>Lighting the candles…</p>';
+    el.innerHTML = `
+        <div class="gl-loader-candle" aria-hidden="true">
+            <span class="gl-loader-glow"></span>
+            <span class="gl-loader-flame"></span>
+            <span class="gl-loader-wax"></span>
+            <span class="gl-loader-tray"></span>
+        </div>
+        <p class="gl-loader-title">Lighting the candles…</p>
+        <progress class="gl-loader-progress" max="5" value="0" aria-label="Library setup"></progress>
+        <p class="gl-loader-phase" role="status" aria-atomic="true">Typesetting the grimoire…</p>`;
+    const progress = el.querySelector('progress');
+    const status = el.querySelector('.gl-loader-phase');
+    let completed = 0;
     document.body.appendChild(el);
-    return el;
-}
-function hideLoader(el) {
-    el.classList.add('is-done');
-    setTimeout(() => el.remove(), 700);
+    return {
+        phase(step, message) {
+            completed = progress.value = step - 1;
+            status.textContent = message;
+        },
+        advance(done, total) {
+            progress.value = completed + done / total;
+        },
+        finish() {
+            progress.value = progress.max;
+            el.classList.add('is-done');
+            setTimeout(() => el.remove(), 700);
+        },
+        remove() { el.remove(); }
+    };
 }

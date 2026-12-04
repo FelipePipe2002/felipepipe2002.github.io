@@ -69,6 +69,7 @@ export function introCover(material) {
     let sheen = 0;
     window.addEventListener('pointermove', event => { pointer = (event.clientX / window.innerWidth) * 2 - 1; }, { passive: true });
     return {
+        textures: () => [uniforms.uBase.value, uniforms.uLetterMap.value].filter(Boolean),
         set(base, name, crest) {
             uniforms.uBase.value = base;
             const toUv = r => new THREE.Vector4(r.x0 - 0.01, 1 - r.y1 - 0.01, r.x1 + 0.01, 1 - r.y0 + 0.01);
@@ -123,12 +124,23 @@ function letterMap(rects, chars, style, [w, h]) {
         const m = g.measureText(char);
         const boxH = (r.y1 - r.y0) * height;
         const baseline = r.y0 * height + (boxH - (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent)) / 2 + m.fontBoundingBoxAscent;
-        g.strokeText(char, r.x0 * width - x0, baseline - y0);
-        g.fillText(char, r.x0 * width - x0, baseline - y0);
-        const glyph = g.getImageData(0, 0, scratch.width, scratch.height).data;
-        for (let y = 0; y < scratch.height; y++) {
-            for (let x = 0; x < scratch.width; x++) {
-                if (glyph[(y * scratch.width + x) * 4 + 3] < 40) continue;
+        const penX = r.x0 * width - x0;
+        const penY = baseline - y0;
+        g.strokeText(char, penX, penY);
+        g.fillText(char, penX, penY);
+        // Include the stroke and antialiasing, but don't scan the large clear margins
+        // surrounding each glyph in the scratch canvas.
+        const margin = g.lineWidth / 2 + 2;
+        const left = Math.max(0, Math.floor(penX - m.actualBoundingBoxLeft - margin));
+        const top = Math.max(0, Math.floor(penY - m.actualBoundingBoxAscent - margin));
+        const right = Math.min(scratch.width, Math.ceil(penX + m.actualBoundingBoxRight + margin));
+        const bottom = Math.min(scratch.height, Math.ceil(penY + m.actualBoundingBoxDescent + margin));
+        if (right <= left || bottom <= top) return;
+        const stride = right - left;
+        const glyph = g.getImageData(left, top, stride, bottom - top).data;
+        for (let y = top; y < bottom; y++) {
+            for (let x = left; x < right; x++) {
+                if (glyph[((y - top) * stride + x - left) * 4 + 3] < 40) continue;
                 const p = ((height - 1 - (y0 + y)) * width + x0 + x) * 4; // (rows bottom-up, as the texture's v)
                 out.data[p] = i + 1;
                 out.data[p + 3] = 255;

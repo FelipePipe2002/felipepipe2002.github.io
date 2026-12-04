@@ -324,13 +324,14 @@
     }
 
     // Last page: the colophon, with a way back to the beginning.
-    function colophon(profile) {
+    function colophon(profile, rolledTen) {
         return `
             <div class="colophon">
                 ${art.headpiece()}
                 <p class="colophon-finis">Finis</p>
                 <p>Here ends the Grimoire of ${esc(profile.name)}.</p>
                 <p class="colophon-small">Thank you for reading. Set in EB Garamond and Cinzel, bound by hand in ${esc(profile.location.split(',')[0])}.</p>
+                <p class="colophon-achievement${rolledTen ? '' : ' is-locked'}">Thou hast rolled ten times</p>
                 <p class="colophon-actions">
                     <a href="#contact" data-goto-chapter="contact">Send a raven</a>
                     <span class="dot" aria-hidden="true">&middot;</span>

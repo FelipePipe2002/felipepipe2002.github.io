@@ -947,6 +947,12 @@ body.is-ready .book-stage { opacity: 1; }
     pointer-events: none;
 }
 
+.backdrop[data-light-spell="lumos"] {
+    background: radial-gradient(ellipse at 30% 85%, #d78d393b, transparent 70%);
+}
+
+.backdrop[data-light-spell="nox"] { background: #08061066; }
+
 .twinkle {
     position: absolute;
     left: var(--x);
@@ -1652,6 +1658,25 @@ body.is-ready .book-stage { opacity: 1; }
     pointer-events: none;
 }
 
+.phoenix-feather {
+    width: 10px;
+    height: 30px;
+    background: linear-gradient(94deg, transparent 49%, #ffdf87 51% 56%, transparent 58%),
+        repeating-linear-gradient(152deg, #f7ac4a66 0 1px, transparent 2px 4px),
+        linear-gradient(105deg, #b33d21, #f9a33e 45%, #c85124 63%, #ef922e);
+    box-shadow: 0 0 11px #e99e4c91;
+}
+
+.phoenix-feather::after {
+    content: '';
+    position: absolute;
+    top: 95%;
+    left: 48%;
+    width: 1px;
+    height: 5px;
+    background: #eab86f;
+}
+
 /* ---------- Phones and reduced motion ---------- */
 
 @media (max-width: 700px) {
@@ -1702,6 +1727,14 @@ body.is-ready .book-stage { opacity: 1; }
     font-size: 0.85em;
     font-style: italic;
 }
+
+.colophon-achievement {
+    margin-block: .35em;
+    color: #805827;
+    font-style: italic;
+}
+
+.colophon-achievement.is-locked { display: none; }
 
 .colophon-actions {
     margin-top: 1.4em;
