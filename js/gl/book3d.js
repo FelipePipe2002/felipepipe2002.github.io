@@ -210,14 +210,52 @@ export function createBook({ assets, renderer, html }) {
 
     // A frayed ribbon bookmark hanging from the spine below the pages.
     const ribbon = new THREE.Mesh(new THREE.PlaneGeometry(14, 120), new THREE.MeshStandardMaterial({ map: ribbonTexture(assets), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.55 }));
-    ribbon.position.set(9, -(H / 2) - 52, 46); // (in front of the stand's lip)
+    ribbon.position.set(9, -(H / 2) - 52, 58); // (in front of the stand's ledge)
     ribbon.rotation.z = 0.08;
     group.add(ribbon);
 
-    // The reading stand: a wooden lip the book rests on.
-    const lip = new THREE.Mesh(new THREE.BoxGeometry(2 * (W + OV) + 60, 30, 70), materials.woodStand);
-    lip.position.set(0, -(H / 2 + OV) - 13, 8);
-    group.add(lip);
+    // The reading stand: a carved oak ledge the book rests on (a moulded profile, a rounded nose
+    // and a cove beneath it), a polished brass rail along its front with turned end knobs, and two
+    // brass brackets.
+    const stand = new THREE.Group();
+    const ledgeLength = 2 * (W + OV) + 80;
+    const profile = new THREE.Shape();
+    // (In the ledge's cross-section: x is depth toward the reader, y is height.)
+    profile.moveTo(-36, -34);
+    profile.lineTo(30, -34);
+    profile.quadraticCurveTo(38, -34, 38, -26);
+    profile.quadraticCurveTo(30, -20, 34, -12);
+    profile.lineTo(44, -6);
+    profile.quadraticCurveTo(52, -2, 48, 6);
+    profile.quadraticCurveTo(44, 12, 34, 12);
+    profile.lineTo(-36, 12);
+    profile.lineTo(-36, -34);
+    const ledgeGeometry = new THREE.ExtrudeGeometry(profile, { depth: ledgeLength, bevelEnabled: true, bevelThickness: 3, bevelSize: 2, bevelSegments: 2, curveSegments: 10 });
+    ledgeGeometry.translate(0, 0, -ledgeLength / 2);
+    ledgeGeometry.rotateY(-Math.PI / 2);
+    const oak = assets.pbr('dark_wood', [1 / 260, 1 / 260], { color: 0x9a6a46, normalScale: 1.4, roughness: 0.55 });
+    // (Grain along the ledge: the extrusion runs its length along v, so the maps turn a quarter.)
+    [oak.map, oak.normalMap, oak.roughnessMap].forEach(t => { t.rotation = Math.PI / 2; });
+    const ledge = new THREE.Mesh(ledgeGeometry, oak);
+    stand.add(ledge);
+    const railBrass = materials.brass.clone();
+    railBrass.roughness = 0.35;
+    railBrass.color = new THREE.Color(0xe8bf6a);
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, ledgeLength - 30, 16), railBrass);
+    rail.rotation.z = Math.PI / 2;
+    rail.position.set(0, 20, 44);
+    stand.add(rail);
+    [-1, 1].forEach(side => {
+        const knob = new THREE.Mesh(new THREE.SphereGeometry(6.5, 16, 12), railBrass);
+        knob.position.set(side * (ledgeLength / 2 - 14), 20, 44);
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 3, 16, 10), railBrass);
+        post.position.set(side * (ledgeLength / 2 - 40), 10, 44);
+        const bracket = new THREE.Mesh(new THREE.BoxGeometry(22, 40, 6), railBrass);
+        bracket.position.set(side * (W * 0.55), -14, 50);
+        stand.add(knob, post, bracket);
+    });
+    stand.position.set(0, -(H / 2 + OV) - 13, 8);
+    group.add(stand);
 
     // ---------- the walkers' footprints (walkers.js) ----------
 
