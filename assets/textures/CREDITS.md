@@ -5,7 +5,8 @@ All textures are from [Poly Haven](https://polyhaven.com), released under **CC0*
 | File prefix | Asset | Used for |
 |---|---|---|
 | `leather_white_*` | [Leather White](https://polyhaven.com/a/leather_white) | book covers (tinted blue), desk blotter (tinted green), the book stack, spine relief |
-| `dark_wood_*` | [Dark Wood](https://polyhaven.com/a/dark_wood) | desk, reading stand, shelves |
+| `dark_wood_*` | [Dark Wood](https://polyhaven.com/a/dark_wood) | reading stand, shelves, hourglass frame |
+| `wood_table_worn_*` | [Wood Table Worn](https://polyhaven.com/a/wood_table_worn) (Dimitrios Savva, Rico Cilliers) | the desk top |
 | `green_metal_rust_*` | [Green Metal Rust](https://polyhaven.com/a/green_metal_rust) | brass corner caps and candle holder (patina) |
 | `rustic_stone_wall_*` | [Rustic Stone Wall](https://polyhaven.com/a/rustic_stone_wall) | library wall, window frame |
 

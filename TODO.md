@@ -21,12 +21,30 @@ W0 prototype, W1 foundation and W2 the book in WebGL: the HTML book is the readi
 
 ## W3 — The desk
 
-- [ ] Dark scratched wood and a worn leather blotter.
-- [ ] Desk candle in a brass holder: the scene's main light, flickering (replaces the pointer candlelight).
-- [ ] Inkwell and quill (the quill twitches when a page inks in).
-- [ ] A small stack of old books, a rolled scroll with a wax seal.
-- [ ] Hourglass that shows how far through the book you are (reading position).
-- [ ] D&D dice; clicking the d20 rolls it (easter egg).
+Done: an old worn tabletop (Poly Haven, CC0) marked by ink and wax, a stitched green leather blotter with leather corners, a chamberstick candle (an uneven burned-down pillar with a molten pool, wax runs, a curled wick, a layered flame; the scene's flickering main light), a round glass inkwell with a brass collar and a curved quill, a stack of old books (boards, rounded spine with gold bands, page blocks), a parchment scroll with a ribbon and a stamped wax seal, a numbered d20 in red resin, an hourglass whose sand shows the reading progress, and soft contact shadows cast away from the candle. Everything stays on screen at any window size.
+
+- [ ] The quill twitches when a page inks in.
+
+## Easter eggs
+
+Built (click on the desk):
+
+- [x] **d20:** the wand casts "Depulso" and throws it at the book; it bounces off the book and the desk, rolls to a stop on a face, and its number is spoken over it ("Natural 20!" with gold sparks, "Natural 1").
+- [x] **Quill:** "Wingardium Leviosa": the quill rises out of the inkwell, floats turning slowly, and drifts back in.
+- [x] **Candle:** snuffs out (the flame and its light fade, a wisp of smoke rises); click again to light it.
+- [x] **Hourglass:** turns over about its middle; the sand then runs back down, steadily, to the reading level (a little more sand falls with every page turned).
+
+Ideas, not built yet:
+
+- [ ] **Scroll:** unrolls across the desk with a short hidden message (a joke, or "Mischief managed"-style closing line in our own words), then rolls back up.
+- [ ] **Inkwell:** dipping the quill writes the visitor's initials or a tiny doodle on the blotter, fading after a while.
+- [ ] **Books in the stack:** clicking the spine pulls the book out a little and shows its title (fake tomes: "Advanced Pointer Arithmetic", "Hogwash and Heap Corruption"...).
+- [ ] **Typed spells:** typing "lumos" brightens the candle and the room, "nox" dims it, "accio" makes the d20 hop toward the book.
+- [ ] **Konami code:** the book's gold leaf shimmers, or a phoenix feather drifts down.
+- [ ] **The window:** an owl lands on the sill now and then; clicking it makes it hoot and fly off (W4).
+- [ ] **Raven:** after "Send a raven", the raven sometimes comes back later with a tiny reply scroll.
+- [ ] **Ten d20 rolls:** a hidden achievement line appears in the colophon ("Thou hast rolled ten times").
+- [ ] **Long idle:** after a few minutes untouched, the candle burns a little lower and the walkers multiply.
 
 ## W4 — The library
 

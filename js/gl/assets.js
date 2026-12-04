@@ -142,6 +142,7 @@ export function createAssets(renderer) {
 
     return {
         tex, pbr, canvasTexture, materials,
+        env: materials.brass.envMap, // (the warm room the glossy things reflect)
         textures: { glow, flame, edge, feather },
         maxAniso,
         loaded: () => Promise.all(pending)

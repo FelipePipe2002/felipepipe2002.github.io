@@ -492,13 +492,16 @@ export function createBook({ assets, renderer, html }) {
 
     let placement = { x: 0, y: 0 };
     let shift = 0;
+    let readShown = null; // how far through the book the page-edge blocks show (eased during jumps)
+    let lastRead = 0;
     // Returns true when this frame shows the whole book as the HTML book has it (so the HTML
     // book can be hidden while leaves move); false if an image isn't captured yet.
     function sync() {
         const angles = html.angles;
         const flights = html.flights;
         let complete = true;
-        captures.setMoving(flights.size > 0);
+        const moving = flights.size > 0;
+        captures.setMoving(moving);
 
         // Boards: the cover swings open toward the reader; the back cover closes over the end.
         const open = Math.min(1, Math.max(0, -angles[0] / 180));
@@ -533,6 +536,9 @@ export function createBook({ assets, renderer, html }) {
         let rightLeaf = null;
         let leftLeaf = null;
         let onLeft = 0;
+        let edgeRight = null;
+        const jumpDir = html.flightDirection || 0;
+        let edgeLeft = null;
         let shadeR = 0;
         let shadeL = 0;
         const turning = [];
@@ -542,6 +548,15 @@ export function createBook({ assets, renderer, html }) {
             const shown = leafEls[j].style.visibility !== 'hidden';
             const flight = flights.get(j);
             const flat = !flight && (angle > -0.01 || angle < -179.99);
+            // (The page-edge blocks count every leaf lying on a side, drawn or not: in a jump the
+            // leaves waiting their turn are hidden, but they're still there.)
+            // Hidden leaves count only on the side a jump leaves from: on the side it goes to, the
+            // skipped middle leaves were moved there at once, hidden, and the block should grow as
+            // pages actually land (a landed leaf still in flight counts).
+            const departing = angle > -90 ? jumpDir >= 0 : jumpDir < 0;
+            const landed = flight && !flight.hold && (angle > -1 || angle < -179);
+            const counts = (flat && (shown || departing)) || flight?.hold && departing || landed;
+            if (counts) { if (angle > -90) { if (edgeRight === null) edgeRight = j; } else edgeLeft = j; }
             if (!shown) continue;
             if (flat) {
                 if (angle > -90) { if (rightLeaf === null) rightLeaf = j; } else leftLeaf = j;
@@ -594,7 +609,15 @@ export function createBook({ assets, renderer, html }) {
 
         // Page edges: the block on each side follows the leaves (read pages pile up on the left),
         // only with paper under that side and at least a pixel thick.
-        const read = Math.max(0, Math.min(1, onLeft / Math.max(1, LEAVES - 2)));
+        // (A long jump moves the leaves in between at once, while hidden: the blocks follow at
+        // the pace of the riffle instead of jumping to their new thickness.)
+        const readTarget = Math.max(0, Math.min(1, onLeft / Math.max(1, LEAVES - 2)));
+        const nowRead = performance.now();
+        const dtRead = Math.min(0.1, (nowRead - (lastRead || nowRead)) / 1000);
+        lastRead = nowRead;
+        if (readShown === null || !moving) readShown = readTarget;
+        else readShown += (readTarget - readShown) * Math.min(1, dtRead * 3.2);
+        const read = readShown;
         // (A closed board covers its block: thinner than the board's overhang until it opens.)
         const leftThick = Math.min(STACK_MAX * read, OV - 2 + STACK_MAX * (1 - closing));
         const rightThick = Math.min(STACK_MAX * (1 - read), OV - 2 + STACK_MAX * open);
@@ -618,9 +641,11 @@ export function createBook({ assets, renderer, html }) {
         rightEdge.material.uniforms.uReach.value = reachR;
         leftEdge.material.uniforms.uThick.value = leftThick;
         rightEdge.material.uniforms.uThick.value = rightThick;
-        leftEdge.visible = leftThick >= 1 && leftPage.visible;
-        rightEdge.visible = rightThick >= 1 && rightPage.visible;
-        updateTabs(rightPage.visible ? rightLeaf : null, leftPage.visible ? leftLeaf : null, rightThick, leftThick);
+        const edgeR = rightPage.visible ? rightLeaf : (closing < 0.5 ? edgeRight : null);
+        const edgeL = leftPage.visible ? leftLeaf : (open > 0.5 ? edgeLeft : null);
+        leftEdge.visible = leftThick >= 1 && edgeL !== null;
+        rightEdge.visible = rightThick >= 1 && edgeR !== null;
+        updateTabs(edgeR, edgeL, rightThick, leftThick);
         updatePrints();
         return complete;
     }

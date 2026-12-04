@@ -835,7 +835,9 @@
 
             this.updateStackTabs();
             const nextToMoving = new Set();
-            this.flights.forEach((flight, k) => { if (!flight.hold) { nextToMoving.add(k - 1); nextToMoving.add(k + 1); } });
+            // (Only for a single page in motion: in a jump the leaves next to the riffling ones are
+            // the skipped middle ones, which must stay hidden until a riffled page covers them.)
+            if (this.flights.size === 1) this.flights.forEach((flight, k) => { if (!flight.hold) { nextToMoving.add(k - 1); nextToMoving.add(k + 1); } });
             this.leafEls.forEach((leaf, j) => {
                 const angle = this.angles[j];
                 const turned = clamp(-angle / 180, 0, 1);
