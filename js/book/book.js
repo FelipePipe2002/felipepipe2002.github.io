@@ -37,12 +37,16 @@
     const STRIPS = LITE ? { spread: 1, single: 1, jump: 1 } : { spread: 4, single: 3, jump: 2 };
     const JOINT_WEIGHTS = { 2: [1], 3: [0.4, 0.6], 4: [0.22, 0.33, 0.45] };
 
-    // Scrolling: every WHEEL_PAGE px of scroll turns one page (one mouse-wheel notch);
-    // less than that lifts the page a little as a hint and lets it fall back.
-    const WHEEL_PAGE = 100;
-    const WHEEL_IDLE_MS = 280;      // a gesture ends after this long without wheel events
-    const WHEEL_AHEAD = 3;          // scrolling never gets more than this many pages ahead of the book
-    const WHEEL_HINT_LIFT = 0.16;   // how far (of a full turn) the page lifts just before turning
+    // Scrolling: down turns forward, up turns back. A page takes WHEEL_PAGE px of scroll (three
+    // mouse-wheel notches, or a firm trackpad swipe); less lifts it as a preview and lets it
+    // fall back. One push turns one page: once it has turned, the rest of that push (and a
+    // trackpad's momentum) is ignored until the scrolling pauses or pushes again.
+    const WHEEL_PAGE = 300;         // three notches: the first two lift the page, the third turns it
+    const WHEEL_IDLE_MS = 220;      // a push ends after this long without wheel events
+    const WHEEL_HOLD_MS = 750;      // ...and scroll short of a page is kept this long (notch by notch)
+    const WHEEL_AHEAD = 1;          // scrolling never gets more than this many pages ahead of the book
+    const WHEEL_HINT_LIFT = 0.3;    // how far (of a full turn) the page has lifted just before turning
+    const FALL_MS = 520;            // a lifted page falling back
 
     const RIFFLE_MAX = LITE ? 4 : 8;   // a jump turns at most this many real leaves...
     const RIFFLE_HEAD = LITE ? 1 : 3;  // ...this many from where it starts, the rest from where it lands
@@ -69,6 +73,8 @@
     }
     const easeInOutCubic = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
     const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
+    // A lifted page falling back flat: it drops (faster as it goes), lands, rises a hair and settles.
+    const fallBack = t => (t < 0.68 ? (t / 0.68) ** 2 : 1 - 0.08 * Math.sin(Math.PI * (t - 0.68) / 0.32));
 
     class Book {
         constructor(root, { profile }) {
@@ -82,7 +88,7 @@
             this.pending = null;      // one queued target while a turn is running
             this.frame = null;
             this.drag = null;
-            this.wheel = { direction: 0, amount: 0, pages: 0, hint: null, timer: null };
+            this.wheel = { direction: 0, amount: 0, pages: 0, hint: null, timer: null, holdTimer: null, spent: false, last: 0 };
             this.inkGate = null; // (set by the WebGL scene: whether it drew a page blank)
             this.flightDirection = null; // direction of a running (non-interactive) turn
             this.readmes = {};
@@ -608,6 +614,8 @@
                 if (!waiting && flight.strips && !this.leafEls[j].flaps) this.addFlap(this.leafEls[j], flight.strips);
                 if (flight.interactive) {
                     running = true;
+                    // (A wheel's lift rises smoothly to where the scroll has got to.)
+                    if (flight.target !== undefined) flight.local += (flight.target - flight.local) * 0.18;
                 } else {
                     const time = clamp((now - flight.start - flight.delay) / flight.duration, 0, 1);
                     if (time < 1) running = true;
@@ -826,6 +834,8 @@
             let shadeLeft = 0;
 
             this.updateStackTabs();
+            const nextToMoving = new Set();
+            this.flights.forEach((flight, k) => { if (!flight.hold) { nextToMoving.add(k - 1); nextToMoving.add(k + 1); } });
             this.leafEls.forEach((leaf, j) => {
                 const angle = this.angles[j];
                 const turned = clamp(-angle / 180, 0, 1);
@@ -840,7 +850,10 @@
                 setStyle(leaf, 'zIndex', String(2 * (angle > -90 ? count - j : count + j) + (flight ? count * 4 : 0)));
                 // Only leaves near the open spread (or turning) are drawn; boards always are.
                 // (The target's sheets wait until a riffle reaches them: they'd show through the holes.)
-                const near = Math.abs(j - this.spread) <= 1 || (this.flightTarget !== null && !this.holding && Math.abs(j - this.flightTarget) <= 1);
+                // (And the leaves next to any page in motion: a lifted page falling back still lies
+                // over the one beneath it.)
+                const near = Math.abs(j - this.spread) <= 1 || (this.flightTarget !== null && !this.holding && Math.abs(j - this.flightTarget) <= 1)
+                    || nextToMoving.has(j);
                 const off = !((flight && !flight.hold) || near || leaf.classList.contains('leaf--board'));
                 setStyle(leaf, 'visibility', off ? 'hidden' : '');
                 if (leaf.off !== off) {
@@ -968,8 +981,8 @@
             window.addEventListener('pointercancel', event => this.dragEnd(event));
         }
 
-        // Scrolling turns pages by amount: every WHEEL_PAGE px is one page (stacking), and a
-        // smaller scroll lifts the page a little as a hint, falling back if you stop short.
+        // Scrolling turns pages: WHEEL_PAGE px is one page, a smaller scroll lifts the page as a
+        // preview (falling back if you stop short), and one push never turns more than one.
         handleWheel(event) {
             this.keyboardTurn = false;
             if (event.ctrlKey) return; // pinch-zoom on trackpads
@@ -984,25 +997,51 @@
             const wheel = this.wheel;
 
             clearTimeout(wheel.timer);
-            wheel.timer = setTimeout(() => this.endWheelGesture(), WHEEL_IDLE_MS);
+            clearTimeout(wheel.holdTimer);
+            wheel.timer = setTimeout(() => { wheel.spent = false; wheel.last = 0; }, WHEEL_IDLE_MS);
+            wheel.holdTimer = setTimeout(() => this.endWheelGesture(), WHEEL_HOLD_MS);
             if (wheel.direction !== direction) {
                 this.dropWheelHint();
-                Object.assign(wheel, { direction, amount: 0, pages: 0 });
+                Object.assign(wheel, { direction, amount: 0, pages: 0, spent: false, last: 0 });
             }
 
             // Keep scrolling and the pages keep turning, at the pace they turn: scroll that
             // arrives while WHEEL_AHEAD pages are already on their way is dropped, so a fast
             // flick or trackpad momentum doesn't pile up pages that keep turning after you stop.
-            wheel.amount += Math.abs(delta);
-            while (wheel.amount >= WHEEL_PAGE) {
+            // After a page has turned in this push, a trackpad's momentum (values that keep
+            // shrinking) is ignored. A fresh push (a value clearly bigger than the last) or a mouse
+            // wheel still turning (steady whole notches) counts again once the page is past halfway.
+            const size = Math.abs(delta);
+            const previous = wheel.last || 0;
+            wheel.last = size;
+            // The closed book opens on any scroll down: the clasp unlocks ("Alohomora") and the
+            // cover swings open, however little was scrolled.
+            if (this.spread === 0 && direction > 0 && this.flightTarget === null && !wheel.spent) {
+                this.dropWheelHint();
+                wheel.amount = 0;
+                wheel.pages++;
+                wheel.spent = true;
+                this.turn(1);
+                return;
+            }
+            if (wheel.spent) {
+                const freshPush = size > previous * 1.6 + 4 || (size >= 50 && size >= previous);
+                if (!freshPush || this.pagesAhead() >= WHEEL_AHEAD) return;
+                wheel.spent = false;
+                wheel.amount = 0;
+            }
+            wheel.amount += size;
+            if (wheel.amount >= WHEEL_PAGE) {
                 if (wheel.hint === null && this.pagesAhead() >= WHEEL_AHEAD) {
                     wheel.amount = 0;
-                    break;
+                    return;
                 }
-                wheel.amount -= WHEEL_PAGE;
+                wheel.amount = 0;
                 wheel.pages++;
+                wheel.spent = true;
                 if (wheel.hint !== null) this.commitWheelHint(direction);
                 else this.turn(direction);
+                return;
             }
             this.liftWheelHint(direction, wheel.amount / WHEEL_PAGE);
         }
@@ -1050,7 +1089,10 @@
                 this.requestTick();
             }
             const flight = this.flights.get(wheel.hint);
-            if (flight && flight.interactive) flight.local = clamp(fraction, 0, 1) * WHEEL_HINT_LIFT;
+            if (flight && flight.interactive) {
+                flight.target = clamp(fraction, 0, 1) * WHEEL_HINT_LIFT; // (eased toward in tick)
+                this.requestTick();
+            }
         }
 
         // Enough scroll: the lifted page carries on and turns.
@@ -1077,8 +1119,8 @@
             flight.fromLocal = flight.local;
             flight.toLocal = 0;
             flight.start = performance.now();
-            flight.duration = 260;
-            flight.ease = easeOutCubic;
+            flight.duration = FALL_MS * (0.6 + flight.local / WHEEL_HINT_LIFT * 0.4);
+            flight.ease = fallBack;
             this.flightTarget = this.spread;
             this.requestTick();
             return true;
@@ -1088,7 +1130,7 @@
             const wheel = this.wheel;
             const fellBack = this.dropWheelHint();
             if (fellBack && wheel.pages === 0) this.showHint('scroll');
-            Object.assign(wheel, { direction: 0, amount: 0, pages: 0 });
+            Object.assign(wheel, { direction: 0, amount: 0, pages: 0, spent: false, last: 0 });
         }
 
         canScroll(element, deltaY) {
@@ -1209,7 +1251,7 @@
         showHint(kind) {
             const HINTS = {
                 keys: '<kbd>&larr;</kbd><kbd>&rarr;</kbd> turn pages (press again to turn more)<span class="dot" aria-hidden="true">&middot;</span><kbd>Home</kbd><kbd>End</kbd> covers',
-                scroll: 'Scroll a little further to turn the page &mdash; each notch turns one'
+                scroll: 'Keep scrolling to turn the page &mdash; three notches each'
             };
             this.hintsShown = this.hintsShown || {};
             if (this.hintsShown[kind]) return;
