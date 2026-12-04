@@ -424,7 +424,9 @@ export function createDesk(assets) {
         // The flame (and its light) fade out when snuffed, back in when lit again.
         lit += Math.sign(litTarget - lit) * Math.min(Math.abs(litTarget - lit), dt * (litTarget ? 2.5 : 6));
         const flicker = 0.82 + 0.1 * Math.sin(t * 7.3) + 0.06 * Math.sin(t * 13.1 + 1.3) + 0.04 * Math.sin(t * 23.7);
-        light.intensity = CANDLE * (0.12 + 0.88 * lit) * flicker;
+        // (Snuffed, its light goes out with it: the room keeps only the moon and the faint fill.)
+        light.intensity = CANDLE * lit * flicker;
+        light.visible = lit > 0.001;
         flame.getWorldPosition(flameWorld);
         light.position.set(flameWorld.x + Math.sin(t * 5) * 2, flameWorld.y, flameWorld.z + 30);
         // (The flame sways a little and its tip stretches with the flicker; the core follows.)
@@ -435,6 +437,10 @@ export function createDesk(assets) {
         core.position.x = sway * 0.6;
         blue.material.opacity = 0.55 * lit;
         flames.forEach(o => { o.visible = lit > 0.02; });
+        // (The wick's ember glows on a few seconds after the flame is out.)
+        const afterglow = litTarget ? 0 : Math.max(0, 1 - (t - smokeStart) / 4);
+        ember.visible = lit > 0.02 || afterglow > 0;
+        ember.material.color.setRGB(1, 0.48 * Math.max(lit, afterglow), 0.12 * Math.max(lit, afterglow));
         halo.material.opacity = (0.35 + 0.15 * flicker) * lit;
         waxMaterial.emissiveIntensity = 0.9 * lit;
         melt.material.emissiveIntensity = 0.9 * lit;
