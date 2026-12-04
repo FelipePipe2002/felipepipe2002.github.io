@@ -19,25 +19,13 @@ The book moves into a **WebGL scene** (three.js, free CC0 textures): a student r
 
 W0 prototype, W1 foundation and W2 the book in WebGL: the HTML book is the reading layer and the controller; the scene draws the room and the 3D book from its leaves (worn leather covers, brass corners and clasp, gilded page-edge blocks with cut corners and the deeper thumb tabs in sockets, ribbon, curled turns with shading and shadows, aged paper, rough fore-edges). `index.html` runs it in full quality; lite (phones, reduced motion, no acceleration) is the HTML book. Turn starts no longer have long frames.
 
-## W3 — The desk
-
-Done: an old worn tabletop (Poly Haven, CC0) marked by ink and wax, a stitched green leather blotter with leather corners, a chamberstick candle (an uneven burned-down pillar with a molten pool, wax runs, a curled wick, a layered flame; the scene's flickering main light), a round glass inkwell with a brass collar and a curved quill, a stack of old books (boards, rounded spine with gold bands, page blocks), a parchment scroll with a ribbon and a stamped wax seal, a numbered d20 in red resin, an hourglass whose sand shows the reading progress, and soft contact shadows cast away from the candle. Everything stays on screen at any window size.
-
-- [ ] The quill twitches when a page inks in.
+W3 the desk, and W5 the raven ("Send a raven" flies in and out through the library window). W3: an old worn tabletop (Poly Haven, CC0) with ink and wax marks, a stitched leather blotter, a burned-down candle in a brass chamberstick (the scene's flickering main light), a glass inkwell and quill, old books, a sealed scroll, a numbered d20, an hourglass that follows the reading progress, soft contact shadows; and the first easter eggs (click the d20, the quill, the candle, the hourglass).
 
 ## Easter eggs
 
-Built (click on the desk):
+Ideas, not built yet (built so far, in git history: the d20 thrown by "Depulso", the levitating quill, the candle, the hourglass):
 
-- [x] **d20:** the wand casts "Depulso" and throws it at the book; it bounces off the book and the desk, rolls to a stop on a face, and its number is spoken over it ("Natural 20!" with gold sparks, "Natural 1").
-- [x] **Quill:** "Wingardium Leviosa": the quill rises out of the inkwell, floats turning slowly, and drifts back in.
-- [x] **Candle:** snuffs out (the flame and its light fade, a wisp of smoke rises); click again to light it.
-- [x] **Hourglass:** turns over about its middle; the sand then runs back down, steadily, to the reading level (a little more sand falls with every page turned).
-
-Ideas, not built yet:
-
-- [ ] **Scroll:** unrolls across the desk with a short hidden message (a joke, or "Mischief managed"-style closing line in our own words), then rolls back up.
-- [ ] **Inkwell:** dipping the quill writes the visitor's initials or a tiny doodle on the blotter, fading after a while.
+- [ ] **Quill:** twitches when a page inks in.
 - [ ] **Books in the stack:** clicking the spine pulls the book out a little and shows its title (fake tomes: "Advanced Pointer Arithmetic", "Hogwash and Heap Corruption"...).
 - [ ] **Typed spells:** typing "lumos" brightens the candle and the room, "nox" dims it, "accio" makes the d20 hop toward the book.
 - [ ] **Konami code:** the book's gold leaf shimmers, or a phoenix feather drifts down.
