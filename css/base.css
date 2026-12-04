@@ -234,3 +234,6 @@ body.is-ready .loader-flame { animation-play-state: paused; }
     height: 100vh;
 }
 
+
+/* Over one of the desk's easter eggs (the d20, the candle, the hourglass). */
+html.desk-hover, html.desk-hover * { cursor: pointer !important; }

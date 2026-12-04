@@ -78,7 +78,8 @@ export async function startScene({ canvas }) {
         const cx = rect.left + rect.width / 2 - domShift;
         const cy = rect.top + rect.height / 2;
         book.place({ x: cx - vw / 2, y: vh / 2 - cy, distance });
-        desk.layout({ half: book.W + book.OV, y: vh / 2 - cy - (book.H / 2 + book.OV + 28) - 2 });
+        // (pageGap: from the desk up to the pages' bottom edge.)
+        desk.layout({ half: book.W + book.OV, y: vh / 2 - cy - (book.H / 2 + book.OV + 28) - 2, cx: cx - vw / 2, vw, distance, pageGap: book.OV + 28 + 2 });
         // (Taller than the pages: a turning sheet rises above and below them.)
         // Wider too, over the page-edge blocks and the tabs past the page edges.
         const extra = book.H * 0.25;
@@ -110,6 +111,56 @@ export async function startScene({ canvas }) {
             layout();
         }, 320);
     });
+
+    // The desk's easter eggs: the d20, the candle and the hourglass answer a click (anywhere that
+    // isn't the book's own pages or controls).
+    const ndc = new THREE.Vector2();
+    const onDesk = event => {
+        if (!active || event.target.closest?.('.leaf, button, a, input, .gpu-note, .key-hint')) return null;
+        ndc.set((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1);
+        return desk.pick(ndc, view.camera);
+    };
+    window.addEventListener('click', event => {
+        const hit = onDesk(event);
+        if (hit) hit.act();
+    });
+    let hovering = false;
+    window.addEventListener('pointermove', event => {
+        const over = !!onDesk(event);
+        if (over !== hovering) {
+            hovering = over;
+            document.documentElement.classList.toggle('desk-hover', over);
+        }
+    }, { passive: true });
+    // The desk's spells: the wand appears over the thing (as over the book's controls) and says
+    // the word; the d20's result is spoken over it the same way, with sparks.
+    const anchor = document.createElement('div');
+    anchor.style.cssText = 'position:fixed;width:24px;height:24px;margin:-12px 0 0 -12px;pointer-events:none';
+    document.body.appendChild(anchor);
+    const anchorAt = object => {
+        const at = new THREE.Vector3();
+        object.getWorldPosition(at);
+        at.project(view.camera);
+        anchor.style.left = `${(at.x + 1) / 2 * window.innerWidth}px`;
+        anchor.style.top = `${(1 - at.y) / 2 * window.innerHeight}px`;
+        return anchor;
+    };
+    desk.onCast = async (object, word) => {
+        const motion = window.Portfolio.motion;
+        if (!motion) return;
+        const el = anchorAt(object);
+        await motion.castSpell(html.spellLayer, el, word, { mirror: el.getBoundingClientRect().left > window.innerWidth * 0.62 });
+    };
+    desk.onRolled = (die, value) => {
+        const motion = window.Portfolio.motion;
+        if (!motion) return;
+        const el = anchorAt(die);
+        motion.speak(html.spellLayer, el, value === 20 ? 'Natural 20!' : value === 1 ? '1 — alas' : String(value));
+        if (value === 20) {
+            const r = el.getBoundingClientRect();
+            motion.sparks(html.spellLayer, r.left + 12, r.top + 12, { count: 34, spread: 140 });
+        }
+    };
 
     const mouse = { x: 0, y: 0, sx: 0, sy: 0 };
     window.addEventListener('pointermove', event => {
@@ -154,7 +205,7 @@ export async function startScene({ canvas }) {
             lastShift = book.shift;
             pageLight.style.transform = `translateX(${book.shift}px)`;
         }
-        desk.update(t);
+        desk.update(t, html.spread / Math.max(1, html.maxProgress));
         library.update(t);
         mouse.sx += ((parallax ? mouse.x : 0) - mouse.sx) * 0.06;
         mouse.sy += ((parallax ? mouse.y : 0) - mouse.sy) * 0.06;
@@ -225,7 +276,7 @@ export async function startScene({ canvas }) {
             const y = (1 - v.y) / 2 * window.innerHeight;
             return x > -50 && x < window.innerWidth + 50 && y > -50 && y < window.innerHeight + 50 ? { x, y } : null;
         },
-        scene, view
+        scene, view, desk
     };
 }
 
