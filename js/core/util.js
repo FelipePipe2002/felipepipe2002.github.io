@@ -51,11 +51,16 @@
     //   Lite keeps the book and its background but turns pages as single rigid sheets.
     // `?quality=lite` or `?quality=full` forces one (for testing).
     let quality = null;
-    function hasWebGL(options) {
+    // (`keep`: the context that passes is kept for the WebGL scene, `glCanvas`, instead of thrown
+    // away: creating one takes a few hundred ms. It's made as the scene wants it.)
+    let glCanvas = null;
+    function hasWebGL(options, keep = false) {
         try {
             const canvas = document.createElement('canvas');
-            const gl = canvas.getContext('webgl2', options) || canvas.getContext('webgl', options);
-            gl?.getExtension('WEBGL_lose_context')?.loseContext();
+            const attributes = { alpha: false, antialias: true, powerPreference: 'high-performance', ...options };
+            const gl = canvas.getContext('webgl2', attributes) || canvas.getContext('webgl', attributes);
+            if (gl && keep) { glCanvas = canvas; canvas.keptContext = gl; }
+            else gl?.getExtension('WEBGL_lose_context')?.loseContext();
             return !!gl;
         } catch (error) {
             return false;
@@ -65,14 +70,29 @@
         if (quality) return quality;
         const forced = new URLSearchParams(window.location.search).get('quality');
         const phone = window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches;
-        const gpu = hasWebGL({ failIfMajorPerformanceCaveat: true }) ? 'hardware' : hasWebGL() ? 'software' : 'none';
+        const gpu = hasWebGL({ failIfMajorPerformanceCaveat: true }, true) ? 'hardware' : hasWebGL() ? 'software' : 'none';
         const still = prefersReducedMotion();
-        const lite = forced === 'lite' || forced === 'full' ? forced === 'lite' : phone || still || gpu !== 'hardware';
-        const reason = forced === 'lite' || forced === 'full' ? 'forced' : phone ? 'phone' : still ? 'reduced-motion' : gpu !== 'hardware' ? 'no-gpu' : null;
-        quality = { lite, phone, gpu, reason };
+        const isForced = forced === 'lite' || forced === 'full' || forced === 'soft';
+        const lite = isForced ? forced !== 'full' : phone || still || gpu !== 'hardware';
+        const reason = isForced ? 'forced' : phone ? 'phone' : still ? 'reduced-motion' : gpu !== 'hardware' ? 'no-gpu' : null;
+        // Soft: a desktop drawing without the graphics card (every pixel painted by the CPU):
+        // lighter still. Pages turn quickly as single sheets, a jump turns one leaf, and the
+        // decorations hold still (no wand, ink, dust, walkers, embers or looping animations).
+        const soft = isForced ? forced === 'soft' : !phone && !still && gpu !== 'hardware';
+        quality = { lite, soft, phone, gpu, reason };
         document.documentElement.classList.toggle('quality-lite', lite);
+        document.documentElement.classList.toggle('quality-soft', soft);
+        // (Lite has no scene: the kept context goes.)
+        if (lite && glCanvas) {
+            glCanvas.keptContext.getExtension('WEBGL_lose_context')?.loseContext();
+            glCanvas = null;
+        }
         return quality;
     }
+
+    // Effects that only decorate (the wand, sparks, ink, walkers, the raven's flight) are left
+    // out for reduced motion and in soft quality.
+    const calmEffects = () => prefersReducedMotion() || renderQuality().soft;
 
     async function copyText(text) {
         try {
@@ -93,6 +113,8 @@
         prefersReducedMotion,
         nextFrame,
         copyText,
-        renderQuality
+        renderQuality,
+        takeGlCanvas: () => { const canvas = glCanvas; glCanvas = null; return canvas; },
+        calmEffects
     };
 })();

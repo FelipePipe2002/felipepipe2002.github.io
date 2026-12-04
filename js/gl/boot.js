@@ -10,7 +10,8 @@ const Portfolio = window.Portfolio;
 if (!Portfolio.util.renderQuality().lite) {
     const root = document.documentElement;
     root.classList.add('gl-scene');
-    const canvas = document.createElement('canvas');
+    // (The canvas whose context passed the quality check, if there is one: no second context.)
+    const canvas = Portfolio.util.takeGlCanvas() || document.createElement('canvas');
     canvas.className = 'gl-canvas';
     canvas.setAttribute('aria-hidden', 'true');
     document.body.prepend(canvas);

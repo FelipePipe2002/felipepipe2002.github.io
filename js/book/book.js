@@ -22,9 +22,12 @@
     ];
 
     // Turning feel.
-    const PAGE_TURN_MS = 950;   // one paper page
-    const BOARD_TURN_MS = 1150; // covers are heavier
-    const JUMP_TURN_MS = 720;   // each page of a multi-page jump
+    // (Soft quality, a browser drawing without the graphics card: quicker turns, so fewer
+    // frames are painted by the CPU.)
+    const SOFT = util.renderQuality().soft;
+    const PAGE_TURN_MS = SOFT ? 520 : 950;   // one paper page
+    const BOARD_TURN_MS = SOFT ? 640 : 1150; // covers are heavier
+    const JUMP_TURN_MS = SOFT ? 520 : 720;   // each page of a multi-page jump
     const UNLOCK_MS = 360;      // the clasp unlocking before the cover opens (keys, a wheel notch)
     const LIFT = 16;            // px the page rises toward the reader mid-turn
     // A turning page is made of hinged strips; each joint bends a share of the total curve,
@@ -85,6 +88,7 @@
             this.angles = [];
             this.flights = new Map(); // leaf index -> animation state
             this.flightTarget = null; // spread being turned to
+            this.skipped = new Set(); // leaves a jump moves over at once (hidden until it lands)
             this.pending = null;      // one queued target while a turn is running
             this.frame = null;
             this.drag = null;
@@ -102,15 +106,19 @@
                     <div class="book" role="region" aria-roledescription="book" aria-label="The Grimoire of ${esc(this.profile.name)}"></div>
                     ${motion.dust()}
                     <div class="spell-layer" aria-hidden="true"></div>
+                    <div class="turn-announcer visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
                 </div>`;
             this.stage = this.root.querySelector('.book-stage');
             this.bookEl = this.root.querySelector('.book');
             this.spellLayer = this.root.querySelector('.spell-layer');
+            this.announcer = this.root.querySelector('.turn-announcer');
             this.backdrop = motion.createBackdrop(this.root);
-            this.motes = motion.createMotes(this.stage);
-            motion.bindCandlelight(this.bookEl);
+            if (!SOFT) {
+                this.motes = motion.createMotes(this.stage);
+                motion.bindCandlelight(this.bookEl);
+            }
             // Pages ink in the first time they are opened (not after a resize rebuild).
-            this.inkEnabled = !util.prefersReducedMotion();
+            this.inkEnabled = !util.calmEffects();
 
             await Promise.all([this.loadFonts(), this.loadProjects()]);
             this.build();
@@ -317,14 +325,20 @@
             }).filter(Boolean);
         }
 
-        thumbButton(chapter, edge, { hole = false, here = false } = {}) {
+        thumbButton(chapter, edge, { hole = false, here = false, empty = false } = {}) {
             return `<button type="button" class="${hole ? 'thumb-hole' : `thumb-tab thumb-tab--${chapter.i}`} is-${edge}${here ? ' is-here' : ''}" data-tab="${chapter.id}" style="--i:${chapter.i}"${
-                here ? ' tabindex="-1" aria-current="page"' : ''} aria-label="Chapter ${chapter.numeral}: ${esc(chapter.title)}">${hole ? '' : `<span class="thumb-numeral" aria-hidden="true">${chapter.numeral}</span>`}</button>`;
+                here ? ' tabindex="-1" aria-current="page"' : empty ? ' tabindex="-1"' : ''} aria-label="Chapter ${chapter.numeral}: ${esc(chapter.title)}">${hole ? '' : `<span class="thumb-numeral" aria-hidden="true">${chapter.numeral}</span>`}</button>`;
         }
 
         thumbCuts(index, side) {
-            const cuts = this.thumbRows(index, side).map(({ chapter, kind, edge }) =>
-                this.thumbButton(chapter, edge, { hole: kind === 'hole', here: kind === 'tab' && (side === 'single' ? chapter.start === index : side === 'right') })).join('');
+            const leaf = this.leafOfPage(index);
+            // (A hole is a stop for the keyboard only where a tab shows through it: chapters ahead on
+            // the right, behind on the left; the empty notches can still be clicked.)
+            const cuts = this.thumbRows(index, side).map(({ chapter, kind, edge }) => {
+                const at = this.tabLeaf(chapter);
+                const empty = kind === 'hole' && side !== 'single' && (side === 'right' ? at <= leaf : at >= leaf);
+                return this.thumbButton(chapter, edge, { hole: kind === 'hole', empty, here: kind === 'tab' && (side === 'single' ? chapter.start === index : side === 'right') });
+            }).join('');
             return cuts ? `<div class="thumb-cuts">${cuts}</div>` : '';
         }
 
@@ -543,6 +557,9 @@
             if (leaves.length > RIFFLE_MAX) {
                 const middle = leaves.slice(RIFFLE_HEAD, leaves.length - (RIFFLE_MAX - RIFFLE_HEAD));
                 middle.forEach(j => { this.angles[j] = direction > 0 ? -180 : 0; });
+                // (They stay hidden until the jump lands, though one lies next to the open page:
+                // otherwise it would show on top of it before anything has turned.)
+                this.skipped = new Set(middle);
                 leaves = [...leaves.slice(0, RIFFLE_HEAD), ...leaves.slice(leaves.length - (RIFFLE_MAX - RIFFLE_HEAD))];
             }
             const count = leaves.length;
@@ -661,6 +678,7 @@
             });
             this.flights.clear();
             this.holding = false;
+            this.skipped.clear();
             const landed = this.flightTarget ?? this.spread;
             const moved = landed !== this.spread;
             this.flightTarget = null;
@@ -690,7 +708,7 @@
                 else page.classList.remove('awaits-ink');
             });
             if (!moved) return; // (a page lifted a little and fell back)
-            if ((spread === 0 || spread === this.maxProgress) && !util.prefersReducedMotion()) {
+            if ((spread === 0 || spread === this.maxProgress) && !util.calmEffects()) {
                 this.bookEl.querySelectorAll('.page:not(.awaits-ink)').forEach(page => {
                     if (!page.querySelector('.page-body')) return;
                     page.classList.remove('is-inking');
@@ -705,6 +723,7 @@
             this.flights.forEach((_, j) => this.removeFlap(this.leafEls[j]));
             this.flights.clear();
             this.holding = false;
+            this.skipped.clear();
             this.flightTarget = null;
             this.flightDirection = null;
             this.pending = null;
@@ -835,6 +854,10 @@
 
             this.updateStackTabs();
             const nextToMoving = new Set();
+            const gl = glActive() && this.layout.mode === 'spread';
+            const closedBook = this.flights.size === 0 && (this.spread === 0 || (this.spread === this.maxProgress && this.layout.mode === 'spread'));
+            const atRest = this.flights.size === 0;
+            const shown = atRest ? new Set(this.visiblePages(this.spread).map(index => this.pageEl(index)?.closest('.leaf')).filter(Boolean)) : null;
             // (Only for a single page in motion: in a jump the leaves next to the riffling ones are
             // the skipped middle ones, which must stay hidden until a riffled page covers them.)
             if (this.flights.size === 1) this.flights.forEach((flight, k) => { if (!flight.hold) { nextToMoving.add(k - 1); nextToMoving.add(k + 1); } });
@@ -854,10 +877,22 @@
                 // (The target's sheets wait until a riffle reaches them: they'd show through the holes.)
                 // (And the leaves next to any page in motion: a lifted page falling back still lies
                 // over the one beneath it.)
-                const near = Math.abs(j - this.spread) <= 1 || (this.flightTarget !== null && !this.holding && Math.abs(j - this.flightTarget) <= 1)
-                    || nextToMoving.has(j);
+                // (Inside the WebGL scene only the sheets of the spread on show and the one turned
+                // to are drawn: the scene draws what lies beneath, holes and deeper tabs included,
+                // and a sheet first drawn as a turn starts is painted then, a long stall.)
+                const near = gl
+                    ? j === this.spread - 1 || j === this.spread || (this.flightTarget !== null && !this.holding && (j === this.flightTarget - 1 || j === this.flightTarget))
+                    : (Math.abs(j - this.spread) <= 1 && !this.skipped.has(j)) || (this.flightTarget !== null && !this.holding && Math.abs(j - this.flightTarget) <= 1)
+                        || nextToMoving.has(j);
                 const off = !((flight && !flight.hold) || near || leaf.classList.contains('leaf--board'));
                 setStyle(leaf, 'visibility', off ? 'hidden' : '');
+                // Pages under a closed cover, or under the open spread, can't be seen: nor focused,
+                // nor read. (Set only at rest, and only on drawn leaves: the hidden ones can't be
+                // reached anyway, and each change restyles the whole leaf.)
+                if (atRest && !off) {
+                    const covered = !leaf.classList.contains('leaf--board') && (closedBook || !shown.has(leaf));
+                    if (leaf.inert !== covered) leaf.inert = covered;
+                }
                 if (leaf.off !== off) {
                     leaf.off = off;
                     leaf.classList.toggle('is-off', off); // pauses its animations (see book.css)
@@ -872,7 +907,9 @@
                 // A board darkens as it lifts; bending paper is shaded per strip in bendStrips().
                 if (!leaf.shades) leaf.shades = Array.from(leaf.querySelectorAll(':scope > .face > .shade'));
                 if (!leaf.flaps) {
-                    const shade = flight && mode === 'spread' ? (Math.sin(turned * Math.PI) * 0.7).toFixed(3) : '0';
+                    // (Not inside the WebGL scene, which shades its own sheets: a change would
+                    // repaint the whole page, unseen.)
+                    const shade = flight && mode === 'spread' && !gl ? (Math.sin(turned * Math.PI) * 0.7).toFixed(3) : '0';
                     leaf.shades.forEach(element => setStyle(element, 'opacity', shade));
                 }
 
@@ -894,7 +931,7 @@
             if (fx.clasp) setVar(fx.clasp, '--open', open.toFixed(3));
 
             // Light from inside while the cover opens; shadow cast by a turning page.
-            const reduced = util.prefersReducedMotion();
+            const reduced = util.calmEffects();
             const glow = (reduced ? 0 : Math.sin(open * Math.PI)).toFixed(3);
             fx.glow.forEach(element => element && setVar(element, '--glow', glow));
             // The dust only floats while the light shines out of the opening book.
@@ -921,8 +958,9 @@
             setVar(fx.stackRight, '--stack-right-on', mode === 'single' || p <= this.maxProgress - 1.999 ? '1' : '0');
             // The backdrop drifts with reading progress (only the backdrop reads this). It changes
             // once per turn and the backdrop glides there (a transition), so the backdrop isn't
-            // restyled on every frame of a turn.
-            if (this.backdrop) setVar(this.backdrop, '--p', String(Math.round(p)));
+            // restyled on every frame of a turn. (In soft quality it holds still: with no
+            // transitions there it would jump with every page.)
+            if (this.backdrop && !SOFT) setVar(this.backdrop, '--p', String(Math.round(p)));
         }
 
         onSpreadChange() {
@@ -932,6 +970,7 @@
             }
             // Before the first routing the URL still holds the requested chapter.
             if (!this.routed) return;
+            this.announceSpread();
             const visible = this.visiblePages(this.spread).map(index => this.pages[index]).filter(page => page && page.kind === 'chapter');
             // Keep the URL's chapter while it is still on the open spread (e.g. a quest that
             // shares a spread with the end of the Quest Log); otherwise use the right-hand page.
@@ -942,6 +981,29 @@
             if (decodeURIComponent(location.hash) !== hash) {
                 history.replaceState(history.state, '', hash || location.pathname + location.search);
             }
+        }
+
+        // Screen readers hear where a turn lands ("Pages 6–7, Quest Log"), once the book is still.
+        announceSpread() {
+            if (!this.announcer || this.flightTarget !== null || this.pending !== null) return;
+            let text;
+            if (this.spread === 0) text = `Closed book: The Grimoire of ${this.profile.name}`;
+            else if (this.spread === this.maxProgress && this.layout.mode === 'spread') text = 'Back cover';
+            else {
+                const parts = [];
+                this.visiblePages(this.spread).forEach(index => {
+                    const page = this.pages[index];
+                    if (!page) return;
+                    const what = page.kind === 'title' ? 'Title page' : page.kind === 'contents' ? 'Contents' : page.kind === 'colophon' ? 'Last page' : page.chapterTitle;
+                    const last = parts[parts.length - 1];
+                    if (page.kind === 'chapter' && last && last.what === what && last.folios.length) last.folios.push(page.folio);
+                    else parts.push({ what, folios: page.kind === 'chapter' && page.folio ? [page.folio] : [] });
+                });
+                text = parts.map(({ what, folios }) => folios.length > 1 ? `Pages ${folios[0]}–${folios[folios.length - 1]}, ${what}` : folios.length ? `Page ${folios[0]}, ${what}` : what).join('; ');
+            }
+            if (text === this.announced) return;
+            this.announced = text;
+            this.announcer.textContent = text;
         }
 
         // ---------- input ----------
@@ -1330,7 +1392,7 @@
         // "Alohomora"), and the book turns there. `hash` (replaced, or pushed with `push`) names the destination.
         async castTo(origin, target, { hash = null, push = false, seal = false, before = null, word = 'Aperio' } = {}) {
             if (target === null || this.casting) return;
-            if (!util.prefersReducedMotion() && origin) {
+            if (!util.calmEffects() && origin) {
                 this.casting = true;
                 if (seal) await motion.breakSeal(origin);
                 // The wand comes from whichever side has room.
@@ -1363,7 +1425,7 @@
         // lifts off. Returns whether it just unlocked (so a turn can wait for it).
         unlock() {
             const clasp = this.bookEl.querySelector('.clasp');
-            if (!clasp || clasp.classList.contains('is-unbuckling') || util.prefersReducedMotion()) return false;
+            if (!clasp || clasp.classList.contains('is-unbuckling') || util.calmEffects()) return false;
             clasp.classList.add('is-unbuckling');
             motion.speak(this.spellLayer, clasp, 'Alohomora');
             setTimeout(() => clasp.classList.remove('is-unbuckling'), 1400);
@@ -1375,7 +1437,7 @@
             await this.castTo(clasp, 1, {
                 word: 'Alohomora',
                 before: async () => {
-                    if (util.prefersReducedMotion()) return;
+                    if (util.calmEffects()) return;
                     clasp.classList.add('is-unbuckling');
                     await motion.wait(document.documentElement.classList.contains('gl-active') ? 440 : 260); // (the scene's strap tucks away first)
                 }

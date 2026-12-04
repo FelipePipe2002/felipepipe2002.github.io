@@ -4,8 +4,9 @@
 // hourglass whose sand shows how far through the book the reader is. Everything sits on a soft
 // contact shadow, cast away from the candle. Positions follow the book's size (layout).
 //
-// Easter eggs (listed in the project notes): click the d20 and a spell ("Depulso") throws it at the book: it
-// bounces off the book and the desk, rolls to a stop, and its number is spoken over it; click the
+// Easter eggs (listed in the project notes): click the d20 and a spell ("Depulso") throws it at the book: a
+// rigid body, it bounces off the book, the desk and the edges of the desk on screen, tumbles to
+// rest on a face by itself, and the number on top is spoken over it; click the
 // quill and "Wingardium Leviosa" lifts it out of the inkwell for a while; click the candle to snuff
 // it out and light it again, the hourglass to turn it over (its sand then runs back down).
 
@@ -286,6 +287,15 @@ export function createDesk(assets) {
         y += h;
         stack.add(book);
     });
+    // A loose note left on top of the stack; now and then a draft lifts its free end and lets it
+    // settle again (stepNote).
+    const noteGeometry = new THREE.PlaneGeometry(170, 118, 12, 6);
+    noteGeometry.rotateX(-Math.PI / 2);
+    const noteBase = noteGeometry.attributes.position.array.slice();
+    const note = new THREE.Mesh(noteGeometry, new THREE.MeshStandardMaterial({ map: noteTexture(canvasTexture), roughness: 0.95, side: THREE.DoubleSide }));
+    note.position.set(30, y + 0.6, 34);
+    note.rotation.y = 0.2;
+    stack.add(note);
     group.add(stack);
     contactShadow(stack, 420, 300);
 
@@ -371,10 +381,17 @@ export function createDesk(assets) {
         ink.position.set(right(170, 110), 0, 110);
         hourglass.position.set(right(70, -60), 0, -60);
         d20Holder.position.set(Math.min(half * 0.62, right(0, 300)), 0, 300);
-        // (The d20 moves inside its holder: the book's front, where it bounces, and the desk's
-        // visible edges, in the holder's coordinates.)
+        // (The d20 moves inside its holder, in a box around the part of the desk on screen: the
+        // book's front, the window's sides at each depth and, toward the camera, the screen's
+        // bottom edge; in the holder's coordinates.)
         const hx = d20Holder.position.x;
-        bounds = { wall: 48 - 300, front: 70, left: left(30, 300) - hx, right: right(30, 300) - hx, bookLeft: -half - hx, bookRight: half - hx, deskY, distance, pageGap: pageGap ?? 44 };
+        const hz = d20Holder.position.z;
+        const screenEdge = distance + deskY / Math.tan(THREE.MathUtils.degToRad(15)); // (the depth where the desk leaves the screen)
+        bounds = {
+            wall: 62 - hz, back: -260 - hz, front: screenEdge - hz - 2 * D20 - 10,
+            left: z => -room(z + hz) - cx - hx + 10, right: z => room(z + hz) - cx - hx - 10,
+            bookLeft: -half - hx, bookRight: half - hx, deskY, distance, pageGap: pageGap ?? 44
+        };
         if (!die) d20.position.set(0, D20_REST, 0);
         stack.position.set(left(260, -250), 0, -250);
         scroll.position.set(-half + 70, 0, 310);
@@ -410,13 +427,13 @@ export function createDesk(assets) {
     let lit = 1;          // 0 snuffed … 1 burning
     let litTarget = 1;
     let smokeStart = -10;
-    let die = null;       // the d20 in flight: { v, w (spin), settle }
+    let die = null;       // the d20 in flight: { v, w (spin), still (s at rest so far) }
     let turn = null;      // { start }
     let sand = 0;         // the share of sand in the bottom bulb
     let falling = 0;      // > 0 while sand falls (the stream shows)
     let levitate = null;  // { start }
     let lastT = 0;
-    let bounds = { wall: 60, front: 360, left: -800, right: 800, bookLeft: -500, bookRight: 500, deskY: -400, distance: 1100, pageGap: 44 }; // (where the d20 may go; set by layout)
+    let bounds = { wall: -240, back: -560, front: 70, left: () => -800, right: () => 800, bookLeft: -500, bookRight: 500, deskY: -400, distance: 1100, pageGap: 44 }; // (where the d20 may go; set by layout)
 
     function update(t, reading = 0) {
         const dt = Math.min(0.05, t - (lastT || t));
@@ -467,105 +484,132 @@ export function createDesk(assets) {
         }
         stepHourglass(t, dt, reading);
         stepQuill(t);
+        stepNote(t);
     }
 
-    // The d20 thrown by the spell: it flies at the book, bounces off it and the desk a few
-    // times (losing speed each time), rolls to a stop and settles flat on a face.
+    // The d20 thrown by the spell: a rigid body (its twelve corners touch things) flung up at the
+    // book. It bounces off the book, the desk and the sides of the box it's kept in (the desk on
+    // screen), tumbles and rolls until it comes to rest on a face by itself; then its number is
+    // read off the face on top. While it's in the air over the pages on screen, the HTML pages
+    // (drawn over the scene) give way to the scene's own, so it flies in front of them.
     const GRAVITY = 2600;
     const up = new THREE.Vector3(0, 1, 0);
-    const spinAxis = new THREE.Vector3();
-    const spinStep = new THREE.Quaternion();
+    const corners20 = (() => {
+        const pos = d20.geometry.attributes.position;
+        const seen = new Map();
+        for (let i = 0; i < pos.count; i++) {
+            const v = new THREE.Vector3().fromBufferAttribute(pos, i);
+            seen.set(v.toArray().map(n => n.toFixed(2)).join(), v);
+        }
+        return [...seen.values()];
+    })();
+    const INV_I = 1 / (0.4 * D20 * D20); // (a solid ball's inertia, near enough; mass 1)
+    const r = new THREE.Vector3();
+    const rel = new THREE.Vector3();
+    const rxn = new THREE.Vector3();
+    const tangent = new THREE.Vector3();
+    const spin = new THREE.Quaternion();
+    const planes = [];
+    const plane = (nx, ny, nz, d, restitution) => planes.push({ n: new THREE.Vector3(nx, ny, nz), d, restitution });
+    // The planes a corner may not pass at this moment (n · x >= d), for the die's centre p.
+    function boxPlanes(p) {
+        planes.length = 0;
+        plane(0, 1, 0, 0, 0.32);                                    // the desk
+        plane(0, 0, -1, -bounds.front, 0.4);                        // toward the camera
+        plane(1, 0, 0, bounds.left(p.z), 0.4);                      // the window's sides
+        plane(-1, 0, 0, -bounds.right(p.z), 0.4);
+        const inFront = p.x > bounds.bookLeft && p.x < bounds.bookRight;
+        if (inFront || p.z > bounds.wall) plane(0, 0, 1, inFront ? bounds.wall : bounds.back, 0.45); // the book's front (or the desk's back beside it)
+        if (!inFront && p.z < bounds.wall) {                        // the book's ends
+            if (p.x <= bounds.bookLeft) plane(-1, 0, 0, -bounds.bookLeft, 0.45);
+            else plane(1, 0, 0, bounds.bookRight, 0.45);
+        }
+    }
+    function collide() {
+        const p = d20.position;
+        boxPlanes(p);
+        planes.forEach(({ n, d, restitution }) => {
+            let deepest = 0;
+            corners20.forEach(corner => {
+                r.copy(corner).applyQuaternion(d20.quaternion);
+                const depth = d - n.dot(rel.copy(p).add(r));
+                if (depth <= 0) return;
+                deepest = Math.max(deepest, depth);
+                // The corner's velocity: the die's, plus its spin's.
+                rel.crossVectors(die.w, r).add(die.v);
+                const vn = rel.dot(n);
+                if (vn >= 0) return;
+                // (Slow knocks don't bounce: that's how it comes to rest.)
+                const e = vn < -60 ? restitution : 0;
+                rxn.crossVectors(r, n);
+                const j = -(1 + e) * vn / (1 + INV_I * rxn.lengthSq());
+                die.v.addScaledVector(n, j);
+                die.w.addScaledVector(rxn, INV_I * j);
+                // Friction against the corner's sliding.
+                rel.crossVectors(die.w, r).add(die.v);
+                tangent.copy(rel).addScaledVector(n, -rel.dot(n));
+                const slide = tangent.length();
+                if (slide < 1e-4) return;
+                tangent.divideScalar(slide);
+                rxn.crossVectors(r, tangent);
+                const jt = Math.min(slide / (1 + INV_I * rxn.lengthSq()), 0.45 * j);
+                die.v.addScaledVector(tangent, -jt);
+                die.w.addScaledVector(rxn, -INV_I * jt);
+            });
+            if (deepest > 0) p.addScaledVector(n, deepest);
+        });
+    }
     function stepDie(dt) {
         if (!die) return;
         const p = d20.position;
-        if (die.settle) {
-            const u = Math.min(1, (lastT - die.settle.start) / 0.3);
-            d20.quaternion.copy(die.settle.from).slerp(die.settle.to, u * u * (3 - 2 * u));
-            p.y = D20_REST + (die.settle.y - D20_REST) * (1 - u);
-            if (u >= 1) {
-                const value = die.settle.value;
-                die = null;
-                api.onRolled?.(d20, value);
-            }
-            return;
-        }
-        for (let k = 0; k < 4; k++) {
-            const h = dt / 4;
+        const STEPS = 10;
+        const h = dt / STEPS;
+        for (let k = 0; k < STEPS; k++) {
             die.v.y -= GRAVITY * h;
             p.addScaledVector(die.v, h);
-            // The desk.
-            if (p.y < D20_REST) {
-                p.y = D20_REST;
-                if (die.v.y < 0) die.v.y *= -0.42;
-                die.v.x *= 0.82;
-                die.v.z *= 0.82;
-                die.w.multiplyScalar(0.8);
-                if (Math.abs(die.v.y) < 40) die.v.y = 0;
+            const speed = die.w.length();
+            if (speed > 1e-6) {
+                spin.setFromAxisAngle(rel.copy(die.w).divideScalar(speed), speed * h);
+                d20.quaternion.premultiply(spin).normalize();
             }
-            // The book's front (where it stands on its lip), and the edges of the blotter area.
-            if (p.z < bounds.wall + D20 && p.x > bounds.bookLeft && p.x < bounds.bookRight && die.v.z < 0) {
-                p.z = bounds.wall + D20;
-                die.v.z *= -0.55;
-                die.w.multiplyScalar(1.1);
-            }
-            if (p.z > bounds.front && die.v.z > 0) { p.z = bounds.front; die.v.z *= -0.5; }
-            // (The HTML pages are drawn over the scene: the die never rises into their area on
-            // screen, or it would vanish behind them. A ceiling, lower the nearer the book.)
-            const ceiling = dieCeiling(p.z);
-            if (p.y > ceiling) { p.y = ceiling; if (die.v.y > 0) die.v.y *= -0.3; }
-            if (p.x < bounds.left && die.v.x < 0) { p.x = bounds.left; die.v.x *= -0.5; }
-            if (p.x > bounds.right && die.v.x > 0) { p.x = bounds.right; die.v.x *= -0.5; }
-            // Rolling on the desk slows it.
-            if (p.y <= D20_REST + 0.01) {
-                die.v.x *= 1 - 2.2 * h;
-                die.v.z *= 1 - 2.2 * h;
-                die.w.multiplyScalar(1 - 2.5 * h);
-            }
+            collide();
+            collide();
+            // (A little air and rolling drag.)
+            die.w.multiplyScalar(1 - 0.25 * h);
+            if (p.y < D20 * 1.02) { die.v.multiplyScalar(1 - 0.6 * h); die.w.multiplyScalar(1 - 0.9 * h); }
         }
-        const speed = die.w.length();
-        if (speed > 0.001) {
-            spinAxis.copy(die.w).normalize();
-            spinStep.setFromAxisAngle(spinAxis, speed * dt);
-            d20.quaternion.premultiply(spinStep);
-        }
-        // (It never comes to rest right against the book, under the page area, where the pages
-        // would take the clicks: it rolls a little way back out first.)
-        if (p.y <= D20_REST + 0.5 && p.z < bounds.wall + D20 + 90 && Math.hypot(die.v.x, die.v.z) < 60) {
-            die.v.z = 170 + Math.random() * 60;
-            die.w.set(1, 0, 0).multiplyScalar(die.v.z / D20);
-        }
-        const still = p.y <= D20_REST + 0.5 && p.z >= bounds.wall + D20 + 90 && Math.hypot(die.v.x, die.v.z) < 25 && Math.abs(die.v.y) < 1 && speed < 2.5;
-        if (still || lastT - die.start > 6) {
-            // Settle on the face nearest to facing up.
-            const normals = d20.geometry.userData.normals;
+        // At rest: low on the desk and barely moving for a moment. The face on top is the roll.
+        const resting = p.y < D20 && die.v.length() < 8 && die.w.length() < 0.25;
+        die.still = resting ? die.still + dt : 0;
+        if (die.still > 0.35 || lastT - die.start > 14) {
             let best = 0;
             let bestDot = -2;
-            normals.forEach((n, i) => {
-                const dot = n.clone().applyQuaternion(d20.quaternion).dot(up);
+            d20.geometry.userData.normals.forEach((n, i) => {
+                const dot = rel.copy(n).applyQuaternion(d20.quaternion).dot(up);
                 if (dot > bestDot) { bestDot = dot; best = i; }
             });
-            const n = normals[best].clone().applyQuaternion(d20.quaternion);
-            const to = new THREE.Quaternion().setFromUnitVectors(n, up).multiply(d20.quaternion);
-            die.settle = { start: lastT, from: d20.quaternion.clone(), to, y: p.y, value: best + 1 };
+            die = null;
+            api.onRolled?.(d20, best + 1);
         }
     }
-    // The highest the die's centre may go at depth z (holder coordinates) and still show below
-    // the pages' bottom edge on screen.
-    function dieCeiling(z) {
-        const zw = d20Holder.position.z + z;
+    // The die is over the pages on screen (higher than their bottom edge seen from the camera).
+    function dieOverPages() {
+        if (!die) return false;
+        const p = d20.position;
+        const zw = d20Holder.position.z + p.z;
         const pageBottom = bounds.deskY + bounds.pageGap;
-        return Math.max(D20_REST, pageBottom * (bounds.distance - zw) / bounds.distance - bounds.deskY - D20 - 4);
+        return p.y + D20 + 4 > pageBottom * (bounds.distance - zw) / bounds.distance - bounds.deskY;
     }
     function throwDie() {
         if (die) return false;
         const p = d20.position;
-        // At the book (its middle, roughly), up in an arc, spinning hard.
-        const aimX = (bounds.bookLeft + bounds.bookRight) / 2 + (Math.random() - 0.5) * 300;
+        // Up in an arc at the book (somewhere along it), spinning hard.
+        const aimX = (bounds.bookLeft + bounds.bookRight) / 2 + (Math.random() - 0.5) * (bounds.bookRight - bounds.bookLeft) * 0.6;
         die = {
             start: lastT,
-            v: new THREE.Vector3((aimX - p.x) * 1.1, 420 + Math.random() * 160, -(p.z - bounds.wall) * 2.2 - 260),
-            w: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(14 + Math.random() * 10),
-            settle: null
+            still: 0,
+            v: new THREE.Vector3((aimX - p.x) * 1.2, 900 + Math.random() * 450, -(p.z - bounds.wall) * 1.6 - 320),
+            w: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(12 + Math.random() * 12)
         };
         return true;
     }
@@ -626,6 +670,33 @@ export function createDesk(assets) {
         quill.rotation.set(quillRest.rotation.x + Math.sin(t * 1.7) * 0.12 * rise, quillRest.rotation.y + 1.4 * rise * u, quillRest.rotation.z + Math.sin(t * 2.1) * 0.15 * rise);
     }
 
+    // The note on the stack: every half minute or so a draft lifts its free end (the right),
+    // flutters it and lets it fall back flat.
+    let stir = { start: -1, next: 12 + Math.random() * 20 };
+    function stepNote(t) {
+        if (t < stir.next && stir.start < 0) return;
+        if (stir.start < 0) stir.start = t;
+        const p = (t - stir.start) / 3;
+        const pos = noteGeometry.attributes.position;
+        let lift = 0;
+        if (p >= 1) {
+            stir = { start: -1, next: t + 18 + Math.random() * 30 };
+        } else {
+            const env = p < 0.2 ? Math.sin((p / 0.2) * Math.PI / 2) : Math.pow(1 - (p - 0.2) / 0.8, 1.6);
+            lift = 24 * env * (0.8 + 0.2 * Math.sin(t * 15)) + 4 * Math.sin(t * 9) * env;
+        }
+        for (let i = 0; i < pos.count; i++) {
+            const x = noteBase[i * 3];
+            const z = noteBase[i * 3 + 2];
+            const u = (x + 85) / 170;   // 0 at the edge that stays down, 1 at the free one
+            const v = (z + 59) / 118;   // the front corner lifts most
+            const up = lift * u * u * (0.65 + 0.35 * v);
+            pos.setXYZ(i, x - up * 0.35 * u, up, z);
+        }
+        pos.needsUpdate = true;
+        noteGeometry.computeVertexNormals();
+    }
+
     // ---------- clicks (easter eggs): which thing is under the pointer ----------
 
     const targets = [
@@ -663,7 +734,7 @@ export function createDesk(assets) {
         return null;
     }
 
-    const api = { group, light, layout, update, pick, castD20, castQuill, toggleCandle, turnHourglass, onCast: null, onRolled: null };
+    const api = { group, light, layout, update, pick, dieOverPages, castD20, castQuill, toggleCandle, turnHourglass, onCast: null, onRolled: null };
     return api;
 }
 
@@ -739,6 +810,33 @@ function faceUp(geometry, value) {
 
 // An old book lying flat: leather boards a little larger than the page block, a rounded spine
 // with raised bands, cream pages with darker edges.
+// A note in faded ink: a few lines of handwriting.
+function noteTexture(canvasTexture) {
+    return canvasTexture(256, 178, (g, w, h) => {
+        const paper = g.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, w * 0.7);
+        paper.addColorStop(0, '#efe2bf');
+        paper.addColorStop(1, '#cdb684');
+        g.fillStyle = paper;
+        g.fillRect(0, 0, w, h);
+        const rnd = (seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647)(31);
+        g.strokeStyle = 'rgba(70,45,25,0.6)';
+        g.lineWidth = 1.3;
+        for (let line = 0; line < 7; line++) {
+            const y = 28 + line * 20;
+            let x = 22;
+            const end = w - 26 - (line === 6 ? 90 : rnd() * 30);
+            g.beginPath();
+            g.moveTo(x, y);
+            while (x < end) {
+                x += 3 + rnd() * 4;
+                g.lineTo(x, y - rnd() * 6 + (rnd() < 0.15 ? 4 : 0));
+                if (rnd() < 0.08) { x += 6; g.moveTo(x, y); }
+            }
+            g.stroke();
+        }
+    });
+}
+
 function oldBook(assets, w, h, d, color, i) {
     const book = new THREE.Group();
     const leather = assets.pbr('leather_white', [0.8, 0.8], { color, normalScale: 2, roughness: 0.7 });

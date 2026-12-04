@@ -64,10 +64,88 @@ button {
     white-space: nowrap;
 }
 
-.noscript {
-    padding: 40px 20px;
-    color: #e6c876;
-    text-align: center;
+/* ---------- The plain CV (index.html, written from data/ by tools/build-static.js) ----------
+   Without JavaScript it's the page (search engines, no-JS visitors): a sheet of parchment on the
+   dark background, and the page scrolls. With JavaScript the book shows instead, and the CV is
+   used only for printing (below). */
+
+html.js .static-cv { display: none; }
+
+html:not(.js),
+html:not(.js) body { height: auto; overflow: auto; }
+html:not(.js) .loader,
+html:not(.js) .ember-field { display: none; }
+
+.static-cv {
+    max-width: 780px;
+    margin: 32px auto;
+    padding: 40px clamp(20px, 6vw, 56px);
+    border-radius: 4px;
+    background: linear-gradient(#f3e7c8, #e8d5a6);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    color: #2a1c0f;
+    font-size: 17px;
+    line-height: 1.5;
+}
+.static-cv a { color: #6e1a14; }
+.static-cv header { margin-bottom: 1.2em; text-align: center; }
+.static-cv h1 { font-family: 'Cinzel', Georgia, serif; font-size: 2em; letter-spacing: 0.04em; color: #13203f; }
+.static-cv h2 {
+    margin: 1.4em 0 0.5em;
+    padding-bottom: 0.2em;
+    border-bottom: 1px solid rgba(110, 80, 35, 0.45);
+    font-family: 'Cinzel', Georgia, serif;
+    font-size: 1.05em;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #6e1a14;
+}
+.static-cv h3 { font-size: 1.05em; font-weight: 600; }
+.static-cv h3 span { font-weight: 400; font-style: italic; }
+.static-cv p + p { margin-top: 0.4em; }
+.static-cv ul { list-style: none; }
+.static-cv-role { font-family: 'Cinzel', Georgia, serif; font-weight: 600; color: #6e1a14; }
+.static-cv-note { margin-bottom: 1.6em; font-size: 0.85em; font-style: italic; text-align: center; color: #6a5434; }
+.static-cv-skills li + li { margin-top: 0.2em; }
+.static-cv-entries > li + li { margin-top: 0.9em; }
+.static-cv-entries ul { margin-top: 0.2em; padding-left: 1.1em; list-style: disc; }
+.static-cv-period,
+.static-cv-tech { font-size: 0.88em; color: #6a5434; }
+.static-cv-links { font-size: 0.88em; overflow-wrap: anywhere; }
+
+/* ---------- Print: a clean CV, not the book ---------- */
+
+@media print {
+    @page { margin: 14mm 16mm; }
+    html,
+    body { height: auto !important; overflow: visible !important; background: #fff !important; }
+    body > :not(.static-cv) { display: none !important; }
+    html.js .static-cv,
+    .static-cv {
+        display: block !important;
+        max-width: none;
+        margin: 0;
+        padding: 0;
+        border-radius: 0;
+        background: none;
+        box-shadow: none;
+        color: #000;
+        font-size: 10.5pt;
+        line-height: 1.38;
+    }
+    .static-cv-note { display: none; }
+    .static-cv header { margin-bottom: 0.6em; }
+    .static-cv h1 { font-size: 20pt; color: #000; }
+    .static-cv h2 { margin: 0.9em 0 0.35em; color: #000; border-color: #888; break-after: avoid; }
+    .static-cv-role,
+    .static-cv a { color: #000; }
+    .static-cv a { text-decoration: none; }
+    .static-cv-entries > li { break-inside: avoid; }
+    .static-cv-entries > li + li { margin-top: 0.55em; }
+    .static-cv-period,
+    .static-cv-tech { color: #333; }
+    /* (Links print their address: a printed page can't be clicked.) */
+    .static-cv header a[href^="http"]::after { content: ' (' attr(href) ')'; font-size: 0.85em; }
 }
 
 /* ---------- Embers ---------- */
@@ -159,6 +237,38 @@ body.is-ready .loader-flame { animation-play-state: paused; }
     .ember-field {
         display: none;
     }
+}
+
+/* ---------- Soft quality: the browser draws without the graphics card ----------
+   Every pixel is painted by the CPU, so the book holds still apart from its turning pages:
+   animations show their final state at once, the decorations that move or glow are left out,
+   and nothing in the pages carries a filter (each would be repainted as a page turns). */
+
+html.quality-soft *,
+html.quality-soft *::before,
+html.quality-soft *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    /* (none, not a tiny duration: a duration alone would make every property of every element
+       transition, `all` being the default, so a hidden page would still show for a frame.) */
+    transition: none !important;
+}
+
+html.quality-soft .ember-field,
+html.quality-soft .dust,
+html.quality-soft .opening-glow,
+html.quality-soft .candlelight,
+html.quality-soft .turn-shadow,
+html.quality-soft .twinkle,
+html.quality-soft .book-motes,
+html.quality-soft .walkers {
+    display: none !important;
+}
+
+html.quality-soft .book *,
+html.quality-soft .backdrop * {
+    filter: none !important;
 }
 
 /* ---------- Note: the browser draws without the graphics card (lite mode) ---------- */

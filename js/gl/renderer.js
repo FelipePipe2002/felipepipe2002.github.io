@@ -11,7 +11,9 @@ const FOV = 30;
 const KEEP = 600; // frames of timing kept for stats
 
 export function createRenderer(canvas) {
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    // (A canvas that already has a context, util.renderQuality's, is used as it is.)
+    const context = canvas.keptContext || undefined;
+    const renderer = new THREE.WebGLRenderer({ canvas, context, antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NoToneMapping;

@@ -1,11 +1,12 @@
 // Motion for the book: the wand spell, sparks, wax seals, the raven post, ink reveal,
 // and the backdrop (floating candles, raven constellation, opening light, dust, candlelight).
-// Everything checks prefers-reduced-motion and does nothing (or the plain result) when it's on.
+// Everything checks prefers-reduced-motion (and soft quality, util.calmEffects) and does nothing
+// (or the plain result) when it's on.
 (function () {
     'use strict';
 
     const { util, art } = window.Portfolio;
-    const reduced = () => util.prefersReducedMotion();
+    const reduced = () => util.calmEffects();
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     const SPARK_COLORS = ['#e6c876', '#fff3cc', '#8fb0ff', '#c9a24a', '#cfdcff'];
 
@@ -240,7 +241,8 @@
             ${CANDLES.map(c => `<div class="float-candle" style="--x:${c.x}%;--y:${c.y}%;--s:${c.s};--d:${c.d}">${art.candle('candle')}</div>`).join('')}`;
         root.prepend(backdrop);
 
-        if (window.matchMedia('(hover: hover)').matches) {
+        // (It follows the pointer a little; not in soft quality, where it holds still.)
+        if (window.matchMedia('(hover: hover)').matches && !util.renderQuality().soft) {
             let frame = null;
             window.addEventListener('pointermove', event => {
                 if (frame) return;

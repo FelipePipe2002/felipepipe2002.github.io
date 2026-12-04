@@ -51,6 +51,7 @@
                     <h1 class="cover-name"><span class="visually-hidden">${esc(profile.name)}</span><span aria-hidden="true">${inkName(profile.name)}</span></h1>
                     <div class="cover-rule" aria-hidden="true"><span>&#10070;</span></div>
                     <p class="cover-role">${esc(profile.role)}</p>
+                    ${profile.motto ? `<p class="cover-motto">${esc(profile.motto)}</p>` : ''}
                 </div>
                 <button type="button" class="clasp" data-action="open" aria-label="Open the book">
                     <span class="clasp-strap"></span>

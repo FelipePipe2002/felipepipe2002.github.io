@@ -4,17 +4,17 @@
 // input (keys, wheel, drag, page corners, clasp, thumb index, links, the wand) and animates
 // each leaf's angle and bend. This module reads those angles and draws the book: the pages
 // (images of the HTML ones, from captures.js), curled turning sheets with the shadow they cast,
-// the leather boards (their cover intro, clasp, wear and ribbon come from boards.js), the
+// the leather boards (their cover intro, clasp and wear come from boards.js), the
 // page-edge blocks with the deeper thumb tabs in their sockets, and the walkers' footprints.
 // While nothing moves, the HTML pages lie exactly on top of these (crisp and clickable); while
 // leaves move, the HTML book is hidden and this draws them.
 // World units are CSS pixels; the group's origin is the spine at the pages' vertical centre.
 
 import * as THREE from 'three';
-import { pageMaterial, setPageMap } from './assets.js';
+import { pageMaterial, setPageMap, litByPage, pageLightUniforms, PAGE_LIGHT_GLSL } from './assets.js';
 import { snapshotFace, measureFace } from './snapshot.js';
 import { createCaptures } from './captures.js';
-import { introCover, crestGlow, buildClasp, wearTextures, ribbonTexture } from './boards.js';
+import { introCover, crestGlow, buildClasp, wearTextures } from './boards.js';
 
 const STACK_MAX = 20;    // px of page edges beside the open book (the whole book on one side)
 const BOARD_T = 7;       // board thickness
@@ -69,7 +69,8 @@ export function createBook({ assets, renderer, html }) {
                 uThick: { value: 1 },
                 uReach: { value: 0 },
                 uR: { value: NOTCH / 2 },
-                uTabs: { value: Array.from({ length: TAB_SLOTS }, () => new THREE.Vector4()) }
+                uTabs: { value: Array.from({ length: TAB_SLOTS }, () => new THREE.Vector4()) },
+                ...pageLightUniforms
             },
             vertexShader: `
                 uniform float uWidth;
@@ -85,6 +86,7 @@ export function createBook({ assets, renderer, html }) {
                 uniform vec4 uTabs[${TAB_SLOTS}];
                 varying float vX;
                 varying float vY;
+                ${PAGE_LIGHT_GLSL}
                 float hash(float n) { return fract(sin(n) * 43758.5453); }
                 float noise(float x) { float i = floor(x); float f = fract(x); return mix(hash(i), hash(i + 1.0), f * f * (3.0 - 2.0 * f)); }
                 void main() {
@@ -122,7 +124,7 @@ export function createBook({ assets, renderer, html }) {
                         col *= 1.0 - 0.3 * (cut / uR) * smoothstep(0.0, 2.0, cut);
                     }
                     col *= 1.0 - 0.35 * smoothstep(2.5, 0.0, uHalfH - outward - abs(vY));
-                    gl_FragColor = vec4(col * 0.92, 1.0);
+                    gl_FragColor = vec4(col * 0.92 * pageLight(), 1.0);
                 }`
         });
         const mesh = new THREE.Mesh(geometry, material);
@@ -162,16 +164,19 @@ export function createBook({ assets, renderer, html }) {
 
     const boardGeometry = new THREE.BoxGeometry(W + OV, H + 2 * OV, BOARD_T);
     boardGeometry.translate((W + OV) / 2, 0, 0);
-    const sides = materials.leatherDark;
+    const sides = litByPage(materials.leatherDark.clone());
     const wear = wearTextures(assets, W + OV, H + 2 * OV);
     const outerCover = () => new THREE.MeshStandardMaterial({ normalMap: materials.leather.normalMap, normalScale: new THREE.Vector2(2.6, 2.6), roughnessMap: wear.roughness, roughness: 1 });
     const inside = () => new THREE.MeshStandardMaterial({ normalMap: materials.leather.normalMap, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.9 });
     const coverFront = outerCover();
     const coverIntro = introCover(coverFront);
-    const coverInside = inside();
-    const backInside = inside();
+    const coverInside = litByPage(inside());
+    const backInside = litByPage(inside());
     const backOutside = outerCover();
     const backCrest = crestGlow(backOutside);
+    litByPage(coverFront);
+    litByPage(backOutside);
+    const capBrass = litByPage(materials.brass.clone());
     // Box faces: +x, -x, +y, -y, +z (front), -z (back)
     const coverPivot = new THREE.Group();
     const cover = new THREE.Mesh(boardGeometry, [sides, sides, sides, sides, coverFront, coverInside]);
@@ -186,7 +191,7 @@ export function createBook({ assets, renderer, html }) {
         const shape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(-s, 0), new THREE.Vector2(0, -s)]);
         const geometry = new THREE.ExtrudeGeometry(shape, { depth: 2.5, bevelEnabled: true, bevelThickness: 1.2, bevelSize: 1.5, bevelSegments: 2 });
         [1, -1].forEach(sy => {
-            const cap = new THREE.Mesh(geometry, materials.brass);
+            const cap = new THREE.Mesh(geometry, capBrass);
             cap.position.set(W + OV, sy * (H / 2 + OV), z);
             cap.scale.set(1, sy, 1);
             parent.add(cap);
@@ -208,17 +213,12 @@ export function createBook({ assets, renderer, html }) {
     let unlockState = 0; // 0 fastened … 1 off the cover
     let lastSync = 0;
 
-    // A frayed ribbon bookmark hanging from the spine below the pages.
-    const ribbon = new THREE.Mesh(new THREE.PlaneGeometry(14, 120), new THREE.MeshStandardMaterial({ map: ribbonTexture(assets), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.55 }));
-    ribbon.position.set(9, -(H / 2) - 52, 58); // (in front of the stand's ledge)
-    ribbon.rotation.z = 0.08;
-    group.add(ribbon);
-
     // The reading stand: a carved oak ledge the book rests on (a moulded profile, a rounded nose
     // and a cove beneath it), a polished brass rail along its front with turned end knobs, and two
-    // brass brackets.
+    // brass brackets. It's as wide as the book lying on it: both boards open, one closed
+    // (`fitStand`, following the boards as they swing).
     const stand = new THREE.Group();
-    const ledgeLength = 2 * (W + OV) + 80;
+    const ledgeLength = 2 * (W + OV) - 16; // (its ends just inside the boards')
     const profile = new THREE.Shape();
     // (In the ledge's cross-section: x is depth toward the reader, y is height.)
     profile.moveTo(-36, -34);
@@ -245,15 +245,31 @@ export function createBook({ assets, renderer, html }) {
     rail.rotation.z = Math.PI / 2;
     rail.position.set(0, 20, 44);
     stand.add(rail);
-    [-1, 1].forEach(side => {
+    const ends = [-1, 1].map(side => {
         const knob = new THREE.Mesh(new THREE.SphereGeometry(6.5, 16, 12), railBrass);
-        knob.position.set(side * (ledgeLength / 2 - 14), 20, 44);
         const post = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 3, 16, 10), railBrass);
-        post.position.set(side * (ledgeLength / 2 - 40), 10, 44);
         const bracket = new THREE.Mesh(new THREE.BoxGeometry(22, 40, 6), railBrass);
-        bracket.position.set(side * (W * 0.55), -14, 50);
         stand.add(knob, post, bracket);
+        return { side, knob, post, bracket };
     });
+    let standSpan = null;
+    function fitStand(left, right) {
+        const key = `${left.toFixed(1)},${right.toFixed(1)}`;
+        if (key === standSpan) return;
+        standSpan = key;
+        const length = Math.max(60, right - left - 16);
+        const mid = (left + right) / 2;
+        ledge.scale.x = length / ledgeLength;
+        ledge.position.x = mid;
+        rail.scale.y = Math.max(0.01, (length - 30) / (ledgeLength - 30));
+        rail.position.x = mid;
+        ends.forEach(({ side, knob, post, bracket }) => {
+            knob.position.set(mid + side * (length / 2 - 14), 20, 44);
+            post.position.set(mid + side * (length / 2 - 40), 10, 44);
+            bracket.position.set(mid + side * length * 0.27, -14, 50);
+        });
+    }
+    fitStand(-(W + OV), W + OV);
     stand.position.set(0, -(H / 2 + OV) - 13, 8);
     group.add(stand);
 
@@ -414,7 +430,7 @@ export function createBook({ assets, renderer, html }) {
                 const nx = c - dir * (R / 2 - 2 * scale);
                 g.fillText(chapter.numeral, nx, c + size * 0.05);
             });
-            const material = new THREE.MeshBasicMaterial({ map, fog: false });
+            const material = litByPage(new THREE.MeshBasicMaterial({ map, fog: false }));
             const mesh = new THREE.Mesh(new THREE.CircleGeometry(r, 32, side === 'right' ? Math.PI / 2 : -Math.PI / 2, Math.PI), material);
             mesh.position.set(side === 'right' ? W : -W, H / 2 - (H * 0.08 + chapter.i * (NOTCH + 10) + r), -0.7);
             mesh.userData = { chapter, side };
@@ -530,8 +546,11 @@ export function createBook({ assets, renderer, html }) {
 
     let placement = { x: 0, y: 0 };
     let shift = 0;
+    const span = { left: -(W + OV), right: W + OV }; // where the book lies across (group x): both boards, or one closed
     let readShown = null; // how far through the book the page-edge blocks show (eased during jumps)
     let lastRead = 0;
+    let wasMoving = false;
+    let liveWait = null;
     // Returns true when this frame shows the whole book as the HTML book has it (so the HTML
     // book can be hidden while leaves move); false if an image isn't captured yet.
     function sync() {
@@ -540,6 +559,19 @@ export function createBook({ assets, renderer, html }) {
         let complete = true;
         const moving = flights.size > 0;
         captures.setMoving(moving);
+        // A single turn starting from rest: the faces on show and the ones it reveals that are
+        // mid-animation are taken as they look now (captures.live), and the scene takes over
+        // only once they're ready (or 300 ms have passed): their animations don't skip to the end.
+        if (moving && !wasMoving && flights.size === 1) {
+            const s = html.spread;
+            const faces = [];
+            for (let j = s - 2; j <= s + 1; j++) if (isPaper(j)) faces.push([j, 'front'], [j, 'back']);
+            liveWait = { done: false, until: performance.now() + 300 };
+            const wait = liveWait;
+            captures.live(faces).then(() => { wait.done = true; });
+        }
+        wasMoving = moving;
+        if (liveWait && !liveWait.done && performance.now() < liveWait.until) complete = false;
 
         // Boards: the cover swings open toward the reader; the back cover closes over the end.
         const open = Math.min(1, Math.max(0, -angles[0] / 180));
@@ -550,6 +582,11 @@ export function createBook({ assets, renderer, html }) {
         backPivot.position.z = (BLOCK_Z - BOARD_T / 2) + (3 - (BLOCK_Z - BOARD_T / 2)) * closing;
         // A closed book is centred on its cover (as the HTML book does).
         shift = (closing - (1 - open)) * W / 2;
+        const coverEdge = (W + OV) * Math.cos(angles[0] * DEG);
+        const backEdge = (W + OV) * Math.cos(angles[LEAVES - 1] * DEG);
+        span.left = Math.min(0, coverEdge, backEdge);
+        span.right = Math.max(0, coverEdge, backEdge);
+        fitStand(span.left, span.right);
         group.position.set(placement.x + shift, placement.y, 0);
         // The clasp: glints run round its rim now and then (more often under the pointer).
         // Unlocked (the HTML clasp's .is-unbuckling, set however the book is opened) it swings
@@ -734,8 +771,10 @@ export function createBook({ assets, renderer, html }) {
     }
     // The open spread and two leaves either way, in full.
     function preload(urgent = false) {
+        // (Three sheets back and four ahead, in idle time: a quick run of turns finds its pages
+        // ready instead of capturing them mid-turn, each a long task.)
         const s = Math.max(1, html.spread);
-        for (let j = s - 2; j <= s + 2; j++) {
+        for (let j = s - 3; j <= s + 4; j++) {
             if (!isPaper(j)) continue;
             ['front', 'back'].forEach(side => {
                 const soon = urgent && Math.abs(j - s + 0.5) < 1;
@@ -768,8 +807,11 @@ export function createBook({ assets, renderer, html }) {
     return {
         group, W, H, OV, LEAVES, leafEls, leftPage, rightPage, tabs, STACK: STACK_MAX,
         start, sync, place, preload, warmUp, dispose,
+        // The HTML book shows again: animations carry on from where the live images stopped.
+        resume: () => { if (captures.hasLive()) captures.resume(); liveWait = null; },
         playIntro: coverIntro.play,
         get shift() { return shift; },
+        span,
         captures: captures.stats
     };
 }

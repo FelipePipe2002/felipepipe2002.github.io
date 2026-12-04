@@ -286,6 +286,22 @@ body.is-ready .book-stage { opacity: 1; }
     text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.6);
 }
 
+/* The motto under the role: a line of italic, tooled in paler gold. */
+.cover-motto {
+    max-width: 92%;
+    margin-top: 3.2%;
+    color: var(--gold-bright);
+    font-family: 'EB Garamond', serif;
+    font-size: calc(var(--page-w) * 0.031);
+    font-style: italic;
+    letter-spacing: 0.02em;
+    line-height: 1.3;
+    text-align: center;
+    white-space: nowrap;
+    opacity: 0.88;
+    text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.6);
+}
+
 .back-crest { width: 40%; opacity: 0.9; }
 
 .back-finis {
@@ -495,6 +511,8 @@ body.is-ready .book-stage { opacity: 1; }
     width: var(--page-w);
     height: var(--page-h);
     visibility: hidden;
+    /* (Pagination measures a block at a time: each measurement lays out this page alone.) */
+    contain: strict;
 }
 
 .block + .block { margin-top: 0.9em; }
@@ -1958,8 +1976,8 @@ body.is-ready .book-stage { opacity: 1; }
    enough). Only the curve lights up: the shadow is pushed inward, so the straight outer side never
    shows a line. */
 .thumb-tab:focus-visible { outline: none; filter: brightness(1.25); }
-.thumb-hole.is-right:focus-visible { box-shadow: -1px 0 0 rgba(230, 200, 118, 0.95), -3px 0 6px rgba(230, 200, 118, 0.55); }
-.thumb-hole.is-left:focus-visible { box-shadow: 1px 0 0 rgba(230, 200, 118, 0.95), 3px 0 6px rgba(230, 200, 118, 0.55); }
+.thumb-hole.is-right:focus-visible { box-shadow: -2px 0 0 rgba(240, 210, 125, 1), -5px 0 9px rgba(240, 210, 125, 0.85); }
+.thumb-hole.is-left:focus-visible { box-shadow: 2px 0 0 rgba(240, 210, 125, 1), 5px 0 9px rgba(240, 210, 125, 0.85); }
 .thumb-hole:focus-visible { outline: none; }
 /* Inside the WebGL scene a deeper tab is drawn further out, at its sheet's depth in the
    page-edge block: the hole's click area reaches over the block too. */
@@ -2003,9 +2021,12 @@ html.gl-active .stack { display: none; }
 html.gl-active .leaf--board > .face { opacity: 0; }
 html.gl-active .page--right,
 html.gl-active .page--left { box-shadow: none; }
-html.gl-active .book.gl-hidden { opacity: 0; }
+/* (Hidden, not transparent: opacity on an element holding 3D-transformed leaves makes the browser
+   flatten them all into one layer and paint it again, a long stall on the GPU each time a turn
+   starts and ends.) */
+html.gl-active .book.gl-hidden { visibility: hidden; }
 /* While a cover isn't fully open (the closed book), the pages under it aren't seen. */
-html.gl-active .book.gl-covered .leaf:not(.leaf--board) { opacity: 0; }
+html.gl-active .book.gl-covered .leaf:not(.leaf--board) { visibility: hidden; }
 html.gl-active body { background: #0a0910; }
 
 /* The candle's light on the pages: one layer over the page area, multiplied, so this book's

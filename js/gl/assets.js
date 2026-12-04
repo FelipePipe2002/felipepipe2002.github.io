@@ -149,6 +149,50 @@ export function createAssets(renderer) {
     };
 }
 
+// The candle's light on the book (.page-light, a layer multiplied over the HTML pages) reaches
+// only over the book itself (`clip`: the pages, the edge blocks and the boards beside them), so
+// the wall around it isn't darkened. The parts of the 3D book outside it (a lifted sheet rising
+// above the pages, the boards' ends, the corner caps) are lit here by the same gradients, in the
+// shader, so nothing changes where they cross its edge. Set by scene.js (`placePageLight`).
+export const pageLightUniforms = {
+    uPLRect: { value: new THREE.Vector4(0, 0, 1, 1) },  // the layer: left, top, width, height (CSS px)
+    uPLClip: { value: new THREE.Vector4(0, 0, 0, 0) },  // where the layer shows: x0, y0, x1, y1
+    uPLSize: { value: new THREE.Vector3(1, 0, 1) },     // its --lw, its --pad, the pixel ratio
+    uPLViewH: { value: 1 }                              // the drawing buffer's height (device px)
+};
+// (The same as .page-light's background in book.css, in display colours.)
+export const PAGE_LIGHT_GLSL = `
+    uniform vec4 uPLRect, uPLClip;
+    uniform vec3 uPLSize;
+    uniform float uPLViewH;
+    vec3 pageLight() {
+        vec2 p = vec2( gl_FragCoord.x, uPLViewH - gl_FragCoord.y ) / uPLSize.z;
+        if ( p.x >= uPLClip.x && p.x <= uPLClip.z && p.y >= uPLClip.y && p.y <= uPLClip.w ) return vec3( 1.0 );
+        vec2 q = p - uPLRect.xy;
+        float lw = uPLSize.x;
+        float t2 = clamp( length( ( q - vec2( 0.5 * uPLRect.z, 0.48 * uPLRect.w ) ) / vec2( lw * 0.8, 0.5 * uPLRect.w ) ), 0.0, 1.0 );
+        vec3 base = mix( vec3( 246.0, 240.0, 230.0 ), vec3( 226.0, 218.0, 206.0 ), t2 ) / 255.0;
+        float t1 = length( ( q - vec2( uPLSize.y - lw * 0.06, 0.85 * uPLRect.w ) ) / vec2( lw * 0.95, 0.8 * uPLRect.w ) );
+        vec3 warm = mix( vec3( 255.0, 228.0, 186.0 ), vec3( 250.0, 236.0, 214.0 ), clamp( t1 / 0.3, 0.0, 1.0 ) ) / 255.0;
+        return mix( warm, base, clamp( ( t1 - 0.3 ) / 0.32, 0.0, 1.0 ) );
+    }`;
+// A built-in material lit that way (after fog, in display colours, as the layer multiplies).
+export function litByPage(material) {
+    const before = material.onBeforeCompile;
+    const key = material.customProgramCacheKey.call(material); // (before the hook changes)
+    material.onBeforeCompile = (shader, renderer) => {
+        if (before) before.call(material, shader, renderer);
+        Object.assign(shader.uniforms, pageLightUniforms);
+        shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', `#include <common>
+                ${PAGE_LIGHT_GLSL}`)
+            .replace('#include <fog_fragment>', `#include <fog_fragment>
+                gl_FragColor.rgb *= pageLight();`);
+    };
+    material.customProgramCacheKey = () => `${key}-pagelit`;
+    return material;
+}
+
 // Pages are drawn exactly as captured (unlit), so the scene's pages and the HTML pages on top
 // of them look the same; the candle's light on them is one layer over both (.page-light). A
 // turning sheet is shaded by its curl (vertex colours). `mirrored`: the back of a leaf, seen
@@ -188,9 +232,11 @@ export function pageMaterial(map = null, { mirrored = false, shaded = false, cut
             }
         };
         m.customProgramCacheKey = () => `page${mirrored ? '-mirrored' : ''}${cut ? '-cut' : ''}`;
+    } else {
+        m.customProgramCacheKey = () => 'page';
     }
     setPageMap(m, map);
-    return m;
+    return litByPage(m);
 }
 
 export function setPageMap(material, map) {

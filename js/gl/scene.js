@@ -11,7 +11,7 @@
 
 import * as THREE from 'three';
 import { createRenderer } from './renderer.js';
-import { createAssets } from './assets.js';
+import { createAssets, pageLightUniforms } from './assets.js';
 import { createLibrary } from './library.js';
 import { createDesk } from './desk.js';
 import { createBook } from './book3d.js';
@@ -49,7 +49,6 @@ export async function startScene({ canvas }) {
     let introPlayed = false;
     let active = false;     // the scene is drawing (two-page layout, not the HTML view)
     let htmlView = false;   // the HTML book shown on its own (dev)
-    let lastShift = null;
 
     // ---------- the 3D book follows the HTML book (rebuilt when it re-paginates) ----------
 
@@ -82,14 +81,43 @@ export async function startScene({ canvas }) {
         book.place({ x: cx - vw / 2, y: vh / 2 - cy, distance });
         // (pageGap: from the desk up to the pages' bottom edge.)
         desk.layout({ half: book.W + book.OV, y: vh / 2 - cy - (book.H / 2 + book.OV + 28) - 2, cx: cx - vw / 2, vw, distance, pageGap: book.OV + 28 + 2 });
-        // (Taller than the pages: a turning sheet rises above and below them.)
-        // Wider too, over the page-edge blocks and the tabs past the page edges.
+        // (The layer is laid out taller and wider than the pages, as its gradients are measured
+        // on it, but it shows only over the book: the pages and the boards beside them, or the
+        // one closed board (placePageLight). The 3D book's parts past that are lit the same way
+        // in their shaders: assets.js, litByPage.)
         const extra = book.H * 0.25;
-        const pad = Math.max(book.OV, book.STACK) + 6; // (past the edge blocks: a lifted sheet looks a little wider)
-        Object.assign(pageLight.style, { left: `${cx - book.W - pad}px`, top: `${cy - book.H / 2 - extra}px`, width: `${2 * (book.W + pad)}px`, height: `${book.H + 2 * extra}px` });
+        const pad = Math.max(book.OV, book.STACK) + 6;
+        const side = pad - book.OV;
+        Object.assign(pageLight.style, {
+            left: `${cx - book.W - pad}px`, top: `${cy - book.H / 2 - extra}px`, width: `${2 * (book.W + pad)}px`, height: `${book.H + 2 * extra}px`
+        });
         pageLight.style.setProperty('--lw', `${2 * book.W}px`);
         pageLight.style.setProperty('--pad', `${pad}px`);
-        lastShift = null;
+        lightBox = { left: cx - book.W - pad, top: cy - book.H / 2 - extra, width: 2 * (book.W + pad), height: book.H + 2 * extra, extra, side, pad };
+        lastLight = null;
+    }
+
+    // The layer shows only where the book lies (both boards open, or the one closed board, as the
+    // boards swing), shifted with it; the 3D book's shaders light what lies past it as the layer
+    // would.
+    let lightBox = null;
+    let lastLight = null;
+    function placePageLight(shift) {
+        if (!lightBox) return;
+        const { left, top, width, height, extra, pad } = lightBox;
+        const key = `${shift.toFixed(1)},${book.span.left.toFixed(1)},${book.span.right.toFixed(1)}`;
+        if (key === lastLight) return;
+        lastLight = key;
+        // (In the layer: the spine is at W + pad from its left edge.)
+        const x0 = book.W + pad + book.span.left;
+        const x1 = book.W + pad + book.span.right;
+        pageLight.style.transform = `translateX(${shift}px)`;
+        pageLight.style.clipPath = `inset(${extra}px ${(width - x1).toFixed(1)}px ${extra}px ${x0.toFixed(1)}px)`;
+        const x = left + shift;
+        pageLightUniforms.uPLRect.value.set(x, top, width, height);
+        pageLightUniforms.uPLClip.value.set(x + x0, top + extra, x + x1, top + height - extra);
+        pageLightUniforms.uPLSize.value.set(2 * book.W, pad, view.renderer.getPixelRatio());
+        pageLightUniforms.uPLViewH.value = view.renderer.domElement.height;
     }
 
     function setActive(on) {
@@ -114,13 +142,13 @@ export async function startScene({ canvas }) {
         }, 320);
     });
 
-    // The desk's easter eggs: the d20, the candle and the hourglass answer a click (anywhere that
-    // isn't the book's own pages or controls).
+    // The desk's easter eggs (the d20, the quill, the candle, the hourglass) and the owl on the
+    // window ledge answer a click (anywhere that isn't the book's own pages or controls).
     const ndc = new THREE.Vector2();
     const onDesk = event => {
         if (!active || event.target.closest?.('.leaf, button, a, input, .gpu-note, .key-hint')) return null;
         ndc.set((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1);
-        return desk.pick(ndc, view.camera);
+        return desk.pick(ndc, view.camera) || library.pick(ndc, view.camera);
     };
     window.addEventListener('click', event => {
         const hit = onDesk(event);
@@ -153,6 +181,11 @@ export async function startScene({ canvas }) {
         const el = anchorAt(object);
         await motion.castSpell(html.spellLayer, el, word, { mirror: el.getBoundingClientRect().left > window.innerWidth * 0.62 });
     };
+    // The owl on the window ledge, clicked, hoots and flies off.
+    library.onHoot = head => {
+        const motion = window.Portfolio.motion;
+        if (motion) motion.speak(html.spellLayer, anchorAt(head), 'Hoo-hoo!');
+    };
     desk.onRolled = (die, value) => {
         const motion = window.Portfolio.motion;
         if (!motion) return;
@@ -167,6 +200,7 @@ export async function startScene({ canvas }) {
     // ---------- the frame ----------
 
     let rebuilding = false;
+    let wasHidden = false;
     let lastSpread = null;
     function frame(now) {
         const t = now / 1000;
@@ -195,12 +229,16 @@ export async function startScene({ canvas }) {
         const complete = book.sync();
         let lifted = false;
         html.flights.forEach((_, j) => { if (html.angles[j] < -1.5 && html.angles[j] > -178.5) lifted = true; });
-        html.bookEl.classList.toggle('gl-hidden', lifted && complete);
+        // (Also while the thrown d20 flies over the pages: the scene's pages let it pass in front.)
+        const hide = (lifted || desk.dieOverPages()) && complete;
+        html.bookEl.classList.toggle('gl-hidden', hide);
+        // (Shown again after the scene drew a turn: the pages' animations carry on from the
+        // moment the scene's images of them were taken. Or a turn that never hid it ended.)
+        if (hide) wasHidden = true;
+        else if (wasHidden) { wasHidden = false; book.resume(); }
+        else if (!html.flights.size) book.resume();
         html.bookEl.classList.toggle('gl-covered', html.angles[0] > -179.9 || html.angles[html.leafEls.length - 1] < -0.1);
-        if (book.shift !== lastShift) {
-            lastShift = book.shift;
-            pageLight.style.transform = `translateX(${book.shift}px)`;
-        }
+        placePageLight(book.shift);
         desk.update(t, html.spread / Math.max(1, html.maxProgress));
         library.update(t);
         view.render(scene);
@@ -209,7 +247,17 @@ export async function startScene({ canvas }) {
     await Promise.all([assets.loaded(), makeBook()]);
     // Compile every shader now (a turning sheet included), not on the frame something first appears.
     const cool = book.warmUp();
-    view.renderer.compile(scene, view.camera);
+    // (three.js compiles only what's visible, and the browser finishes a shader only when it
+    // first draws with it: the turn shadows, the deeper tabs, the owl, the ghost and the like
+    // start hidden, and would each stall the frame they first appear in. So one frame is drawn
+    // with all of them shown, behind the loading screen.)
+    const hidden = [];
+    scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+    // (Compiled in parallel where the browser can (compileAsync), not in one long task.)
+    if (view.renderer.compileAsync) await view.renderer.compileAsync(scene, view.camera);
+    else view.renderer.compile(scene, view.camera);
+    view.render(scene);
+    hidden.forEach(o => { o.visible = false; });
     setTimeout(cool, 1500);
     setActive(html.layout.mode === 'spread');
     hideLoader(loaderEl);
@@ -267,7 +315,7 @@ export async function startScene({ canvas }) {
             const y = (1 - v.y) / 2 * window.innerHeight;
             return x > -50 && x < window.innerWidth + 50 && y > -50 && y < window.innerHeight + 50 ? { x, y } : null;
         },
-        scene, view, desk
+        scene, view, desk, library
     };
 }
 
