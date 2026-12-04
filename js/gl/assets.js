@@ -152,16 +152,41 @@ export function createAssets(renderer) {
 // of them look the same; the candle's light on them is one layer over both (.page-light). A
 // turning sheet is shaded by its curl (vertex colours). `mirrored`: the back of a leaf, seen
 // from behind; flipped in the shader, so front and back share one texture (one GPU upload).
-export function pageMaterial(map = null, { mirrored = false, shaded = false } = {}) {
+// `cut` (turning sheets): uniforms { uSpine, uHalf, uFill, uDist (the camera's distance) } — while uFill is 1 (the sheet is
+// close to lying flat), the parts of its holes that fall outside the page area as seen from the
+// camera (projected onto the page plane: its raised edge looks a little bigger than the page) show cut paper in shadow, like the empty notches beneath,
+// instead of the dark board.
+export function pageMaterial(map = null, { mirrored = false, shaded = false, cut = null } = {}) {
     const m = new THREE.MeshBasicMaterial({ alphaTest: 0.5, vertexColors: shaded, fog: false });
-    if (mirrored) {
-        m.side = THREE.BackSide;
+    if (mirrored) m.side = THREE.BackSide;
+    if (mirrored || cut) {
         m.onBeforeCompile = shader => {
-            shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#ifdef USE_MAP
-                diffuseColor *= texture2D( map, vec2( 1.0 - vMapUv.x, vMapUv.y ) );
-            #endif`);
+            if (mirrored) {
+                shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#ifdef USE_MAP
+                    diffuseColor *= texture2D( map, vec2( 1.0 - vMapUv.x, vMapUv.y ) );
+                #endif`);
+            }
+            if (cut) {
+                Object.assign(shader.uniforms, cut);
+                shader.vertexShader = shader.vertexShader
+                    .replace('#include <common>', `#include <common>
+                        varying vec3 vWorldPos;`)
+                    .replace('#include <project_vertex>', `#include <project_vertex>
+                        vWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;`);
+                shader.fragmentShader = shader.fragmentShader
+                    .replace('#include <common>', `#include <common>
+                        varying vec3 vWorldPos;
+                        uniform float uSpine, uHalf, uFill, uDist;`)
+                    .replace('#include <alphatest_fragment>', `if ( diffuseColor.a < 0.5 ) {
+                        float px = vWorldPos.x * uDist / ( uDist - vWorldPos.z );
+                        // (The same tone as the notches' cut paper, which is drawn in display colours:
+                        // converted to linear here, where three.js converts back.)
+                        if ( uFill > 0.5 && abs( px - uSpine ) > uHalf ) diffuseColor = vec4( pow( vec3( 0.86, 0.78, 0.6 ) * 0.92 * 0.68 * ( 0.92 - 0.1 * step( 0.5, fract( px * 0.5 ) ) ), vec3( 2.2 ) ), 1.0 );
+                        else discard;
+                    }`);
+            }
         };
-        m.customProgramCacheKey = () => 'page-mirrored';
+        m.customProgramCacheKey = () => `page${mirrored ? '-mirrored' : ''}${cut ? '-cut' : ''}`;
     }
     setPageMap(m, map);
     return m;

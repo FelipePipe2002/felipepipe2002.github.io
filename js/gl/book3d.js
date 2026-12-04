@@ -67,6 +67,7 @@ export function createBook({ assets, renderer, html }) {
                 uWidth: { value: W },
                 uPage: { value: W },
                 uThick: { value: 1 },
+                uReach: { value: 0 },
                 uR: { value: NOTCH / 2 },
                 uTabs: { value: Array.from({ length: TAB_SLOTS }, () => new THREE.Vector4()) }
             },
@@ -80,7 +81,7 @@ export function createBook({ assets, renderer, html }) {
                     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
                 }`,
             fragmentShader: `
-                uniform float uPage, uThick, uR, uHalfH;
+                uniform float uPage, uThick, uR, uHalfH, uReach;
                 uniform vec4 uTabs[${TAB_SLOTS}];
                 varying float vX;
                 varying float vY;
@@ -88,34 +89,38 @@ export function createBook({ assets, renderer, html }) {
                 float noise(float x) { float i = floor(x); float f = fract(x); return mix(hash(i), hash(i + 1.0), f * f * (3.0 - 2.0 * f)); }
                 void main() {
                     float x = vX;
-                    float depth = clamp((x - uPage) / max(uThick, 0.001), 0.0, 1.0);
-                    float s = x;
-                    float wall = 0.0;
-                    float hole = 0.0;
-                    bool inHole = false;
+                    // Every sheet is cut at each chapter's height (but its own tab's): each sheet's
+                    // edge dips inward in the same round notch, one line beside the next, so the
+                    // edges bend around the cut (a tab, drawn over, sits in the bent stack).
+                    float cut = 0.0;
                     for (int i = 0; i < ${TAB_SLOTS}; i++) {
                         vec4 t = uTabs[i];
                         if (t.w < 0.5) continue;
-                        float d = length(vec2(x - uPage, vY - t.y));
-                        float above = step(x, t.x + 0.5);
-                        if (d < uR && x < uPage) inHole = true;
-                        // Every sheet but the tab's is cut: the board shows in a U open to the outside
-                        // (an empty notch), or past the tab, under it.
-                        if (abs(vY - t.y) < uR - 1.0 && (t.z > 0.5 ? (x < uPage ? d < uR - 1.0 : true) : x > t.x + 0.5)) discard;
-                        wall = max(wall, smoothstep(uR + 5.0, uR - 4.0, d) * above);
-                        hole = max(hole, smoothstep(uR + 2.0, uR - 2.0, d) * above);
+                        float dy = vY - t.y;
+                        if (abs(dy) < uR) cut = max(cut, sqrt(uR * uR - dy * dy));
                     }
-                    if (x < uPage - 0.5 && !inHole) discard; // (behind the open page)
+                    if (x < uPage - 0.5 && x + cut < uPage) discard; // (under the open page)
+                    // (Past the deepest sheet's edge, dented like the others, is the cover board: what
+                    // a hole shows there, at rest or through a lifted page.)
+                    if (x + cut > uPage + uThick + 0.5) discard;
                     float outward = max(x - uPage, 0.0);
                     if (abs(vY) > uHalfH - outward) discard;
-                    // (Plain inside the sockets: stripes bent round the cut read as rings.)
-                    float line = step(0.5, fract(s * 0.5)) * (1.0 - max(wall, hole));
-                    // Worn gilding: brighter patches along the edge, rubbed off in others.
-                    float gild = smoothstep(0.35, 0.8, noise(vY * 0.045 + floor(s * 0.5) * 0.13)) * (1.0 - hole);
-                    vec3 paper = mix(vec3(0.95, 0.9, 0.76), vec3(0.72, 0.58, 0.33), 0.25 + mix(0.5, 0.15, hole) * line);
-                    vec3 col = mix(paper, vec3(0.93, 0.74, 0.34), 0.45 * gild);
-                    col *= mix(1.02, 0.42, depth);
-                    col *= 1.0 - 0.55 * wall;
+                    float s = x + cut;    // whose edge passes here
+                    float k = s - uPage;  // (its depth, one sheet a pixel)
+                    vec3 col;
+                    {
+                        // (Edges keep curving into the notch however thin the block: the deeper,
+                        // the darker, so every notch reads the same.)
+                        float depth = clamp(k / max(uThick + cut * 0.6, 0.001), 0.0, 1.0);
+                        float line = step(0.5, fract(s * 0.5));
+                        // Worn gilding: brighter patches along the edge, rubbed off in others.
+                        float gild = smoothstep(0.35, 0.8, noise(vY * 0.045 + floor(s * 0.5) * 0.13));
+                        vec3 paper = mix(vec3(0.95, 0.9, 0.76), vec3(0.72, 0.58, 0.33), 0.25 + 0.5 * line);
+                        col = mix(paper, vec3(0.93, 0.74, 0.34), 0.45 * gild);
+                        col *= mix(1.02, 0.42, depth);
+                        // Inside the notch the edges are in shadow, more toward its middle.
+                        col *= 1.0 - 0.3 * (cut / uR) * smoothstep(0.0, 2.0, cut);
+                    }
                     col *= 1.0 - 0.35 * smoothstep(2.5, 0.0, uHalfH - outward - abs(vY));
                     gl_FragColor = vec4(col * 0.92, 1.0);
                 }`
@@ -326,26 +331,52 @@ export function createBook({ assets, renderer, html }) {
     chapters.forEach(chapter => {
         ['right', 'left'].forEach(side => {
             const r = NOTCH / 2;
-            const map = assets.canvasTexture(128, 128, (g, w) => {
-                const shade = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
-                shade.addColorStop(0, chapter.color);
-                shade.addColorStop(0.52, chapter.color);
-                shade.addColorStop(1, 'rgba(0,0,0,0.85)');
-                g.fillStyle = chapter.color;
+            // Drawn exactly like the HTML tab (css/book.css .thumb-tab), so a tab looks the same
+            // whether it's printed on a page on show or deeper in the block: a gradient from the
+            // edge, the inset shadow on its curved side, the numeral in Cinzel; unlit like the
+            // pages (the .page-light layer lights both the same).
+            const map = assets.canvasTexture(256, 256, (g, w) => {
+                const c = w / 2;
+                const R = c; // the circle's radius, in texture px
+                const scale = R / r;
+                // radial-gradient(circle at edge 50%, color 0 52%, darker 100%), sized to the
+                // farthest corner of the button (√2 r from the edge).
+                const far = Math.SQRT2 * R;
+                const grad = g.createRadialGradient(c, c, 0, c, c, far);
+                const darker = new THREE.Color(chapter.color).lerp(new THREE.Color(0x000000), 0.28);
+                grad.addColorStop(0, chapter.color);
+                grad.addColorStop(0.52, chapter.color);
+                grad.addColorStop(1, `#${darker.getHexString()}`);
+                g.fillStyle = grad;
                 g.fillRect(0, 0, w, w);
-                g.globalAlpha = 0.55;
-                g.fillStyle = shade;
-                g.fillRect(0, 0, w, w);
-                g.globalAlpha = 1;
-                g.fillStyle = '#ecd08a';
-                g.font = '700 34px Cinzel, serif';
+                // inset 2px 0 4px rgba(0,0,0,.45): darker along the curved side, offset 2px outward.
+                g.save();
+                g.beginPath();
+                g.arc(c, c, R, 0, Math.PI * 2);
+                g.clip();
+                const dir = side === 'right' ? 1 : -1;
+                g.shadowColor = 'rgba(0,0,0,0.45)';
+                g.shadowBlur = 4 * scale;
+                g.shadowOffsetX = 2 * scale * dir;
+                g.lineWidth = 8 * scale;
+                g.strokeStyle = '#000';
+                g.beginPath();
+                g.arc(c - dir * 4 * scale, c, R + 4 * scale, 0, Math.PI * 2);
+                g.stroke();
+                g.restore();
+                // The numeral, centred in the half-moon (nudged 2px toward the edge, as in CSS).
+                const size = Math.max(9, Math.min(12, NOTCH * 0.3)) * scale;
+                g.font = `700 ${size}px Cinzel, serif`;
                 g.textAlign = 'center';
                 g.textBaseline = 'middle';
                 g.shadowColor = 'rgba(0,0,0,0.6)';
-                g.shadowBlur = 3;
-                g.fillText(chapter.numeral, side === 'right' ? w * 0.3 : w * 0.7, w / 2 + 2);
+                g.shadowBlur = 1 * scale;
+                g.shadowOffsetY = 1 * scale;
+                g.fillStyle = '#ecd08a';
+                const nx = c - dir * (R / 2 - 2 * scale);
+                g.fillText(chapter.numeral, nx, c + size * 0.05);
             });
-            const material = new THREE.MeshStandardMaterial({ map, emissiveMap: map, roughness: 0.6, emissive: 0xffffff, emissiveIntensity: 0.6 });
+            const material = new THREE.MeshBasicMaterial({ map, fog: false });
             const mesh = new THREE.Mesh(new THREE.CircleGeometry(r, 32, side === 'right' ? Math.PI / 2 : -Math.PI / 2, Math.PI), material);
             mesh.position.set(side === 'right' ? W : -W, H / 2 - (H * 0.08 + chapter.i * (NOTCH + 10) + r), -0.7);
             mesh.userData = { chapter, side };
@@ -372,10 +403,7 @@ export function createBook({ assets, renderer, html }) {
             // the board (an empty notch).
             const slot = slots[tab.userData.side][tab.userData.chapter.i % TAB_SLOTS];
             const leaf = tab.userData.side === 'right' ? rightLeaf : leftLeaf;
-            const thickness = tab.userData.side === 'right' ? rightThickness : leftThickness;
-            if (tab.visible) slot.set(Math.abs(tab.position.x), tab.position.y, 0, 1);
-            else if (leaf !== null && at === leaf) slot.set(W, tab.position.y, 0, 1); // (printed on the page on show)
-            else if (leaf !== null) slot.set(W + thickness + 2, tab.position.y, 1, 1);
+            if (leaf !== null) slot.set(Math.abs(tab.position.x), tab.position.y, 0, 1);
         });
     }
 
@@ -390,8 +418,9 @@ export function createBook({ assets, renderer, html }) {
             this.zs = new Float32Array(SEG + 1);
             this.light = new Float32Array(SEG + 1);
             this.phis = new Float32Array(SEG + 1);
-            this.front = new THREE.Mesh(this.geometry, pageMaterial(null, { shaded: true }));
-            this.back = new THREE.Mesh(this.geometry, pageMaterial(null, { mirrored: true, shaded: true }));
+            this.cut = { uSpine: { value: 0 }, uHalf: { value: W }, uFill: { value: 0 }, uDist: { value: 1000 } };
+            this.front = new THREE.Mesh(this.geometry, pageMaterial(null, { shaded: true, cut: this.cut }));
+            this.back = new THREE.Mesh(this.geometry, pageMaterial(null, { mirrored: true, shaded: true, cut: this.cut }));
             this.group = new THREE.Group();
             this.group.add(this.front, this.back);
             group.add(this.group);
@@ -569,10 +598,24 @@ export function createBook({ assets, renderer, html }) {
         // (A closed board covers its block: thinner than the board's overhang until it opens.)
         const leftThick = Math.min(STACK_MAX * read, OV - 2 + STACK_MAX * (1 - closing));
         const rightThick = Math.min(STACK_MAX * (1 - read), OV - 2 + STACK_MAX * open);
-        leftEdge.scale.x = W + leftThick;
-        rightEdge.scale.x = W + rightThick;
-        leftEdge.material.uniforms.uWidth.value = W + leftThick;
-        rightEdge.material.uniforms.uWidth.value = W + rightThick;
+        // A sheet close to lying flat: what its holes show past the page edge is cut paper (see
+        // pageMaterial), not the dark board beside the book.
+        // (Within ~50° of lying flat, as a page lifted by the wheel is; from past the page-edge
+        // block on its side, so the tabs in the block still show through its holes.)
+        turning.forEach(({ sheet, theta }) => {
+            sheet.cut.uFill.value = 0;
+            sheet.cut.uSpine.value = group.position.x;
+            sheet.cut.uHalf.value = W + (theta > Math.PI / 2 ? leftThick : rightThick) + 1;
+            sheet.cut.uDist.value = placement.distance || 1000;
+        });
+        const reachL = 0;
+        const reachR = 0;
+        leftEdge.scale.x = W + leftThick + reachL;
+        rightEdge.scale.x = W + rightThick + reachR;
+        leftEdge.material.uniforms.uWidth.value = W + leftThick + reachL;
+        rightEdge.material.uniforms.uWidth.value = W + rightThick + reachR;
+        leftEdge.material.uniforms.uReach.value = reachL;
+        rightEdge.material.uniforms.uReach.value = reachR;
         leftEdge.material.uniforms.uThick.value = leftThick;
         rightEdge.material.uniforms.uThick.value = rightThick;
         leftEdge.visible = leftThick >= 1 && leftPage.visible;
@@ -583,8 +626,8 @@ export function createBook({ assets, renderer, html }) {
     }
 
     // Where the HTML book lies on screen (its spine centre, in the scene's coordinates).
-    function place({ x, y }) {
-        placement = { x, y };
+    function place({ x, y, distance }) {
+        placement = { x, y, distance };
     }
 
     // Covers and endpapers first, then the open spread and its neighbours, then every page

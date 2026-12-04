@@ -77,7 +77,7 @@ export async function startScene({ canvas }) {
         const domShift = (closing - (1 - open)) * html.layout.pageW / 2;
         const cx = rect.left + rect.width / 2 - domShift;
         const cy = rect.top + rect.height / 2;
-        book.place({ x: cx - vw / 2, y: vh / 2 - cy });
+        book.place({ x: cx - vw / 2, y: vh / 2 - cy, distance });
         desk.layout({ half: book.W + book.OV, y: vh / 2 - cy - (book.H / 2 + book.OV + 28) - 2 });
         // (Taller than the pages: a turning sheet rises above and below them.)
         // Wider too, over the page-edge blocks and the tabs past the page edges.
