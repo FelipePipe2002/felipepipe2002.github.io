@@ -39,10 +39,6 @@
         return reducedMotionQuery.matches;
     }
 
-    function nextFrame() {
-        return new Promise(resolve => requestAnimationFrame(resolve));
-    }
-
     // How richly this browser can draw the book, decided once at start-up:
     // - full: a desktop whose browser draws with the graphics card;
     // - lite: phones and tablets, and desktops where the browser draws without the graphics
@@ -107,12 +103,10 @@
     Portfolio.util = {
         escapeHtml,
         safeUrl,
-        isExternalUrl,
         linkAttributes,
         displayUrl,
         reducedMotionQuery,
         prefersReducedMotion,
-        nextFrame,
         yieldToMain,
         copyText,
         renderQuality,

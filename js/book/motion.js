@@ -286,5 +286,28 @@
             `<span class="mote" style="--x:${(i * 41 + 13) % 100}%;--y:${(i * 29 + 31) % 100}%;--t:${(i % 6) * 0.9}s;--s:${1.5 + (i % 3)}px"></span>`).join('')}</div>`;
     }
 
-    window.Portfolio.motion = { castSpell, speak, sparks, createMotes, breakSeal, mendSeal, sendRaven, phoenixFeather, inkPage, createBackdrop, bindCandlelight, dust, wait };
+    async function unfurlToCV(scroll) {
+        const cover = document.createElement('div');
+        cover.className = 'cv-transition';
+        cover.setAttribute('aria-hidden', 'true');
+        cover.innerHTML = '<div class="cv-transition-paper"></div><div class="cv-transition-color"></div>';
+        document.body.appendChild(cover);
+
+        const w = scroll.width / window.innerWidth;
+        const h = scroll.height / window.innerHeight;
+        const paper = cover.querySelector('.cv-transition-paper');
+        await paper.animate([
+            { opacity: 0, transform: `translate(${scroll.x}px, ${scroll.y}px) scale(${w}, ${h})` },
+            {
+                opacity: 1,
+                transform: `translate(${scroll.x * 0.82}px, ${scroll.y * 0.56}px) scale(${w + (1 - w) * 0.22}, ${h + 0.3})`,
+                offset: 0.53
+            },
+            { opacity: 1, transform: 'translate(0, 0) scale(1)' }
+        ], { duration: 650, easing: 'cubic-bezier(.36,.04,.2,1)', fill: 'forwards' }).finished;
+        await cover.querySelector('.cv-transition-color').animate(
+            [{ opacity: 0 }, { opacity: 1 }], { duration: 170, fill: 'forwards' }).finished;
+    }
+
+    window.Portfolio.motion = { castSpell, speak, sparks, createMotes, breakSeal, mendSeal, sendRaven, phoenixFeather, unfurlToCV, inkPage, createBackdrop, bindCandlelight, dust, wait };
 })();

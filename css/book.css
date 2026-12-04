@@ -683,6 +683,15 @@ body.is-ready .book-stage { opacity: 1; }
 
 .contents a:hover .contents-title { color: var(--wine); }
 .contents-numeral { min-width: 2em; color: var(--wine); font-weight: 700; }
+
+.contents .contents-cv-link {
+    display: inline-block;
+    margin-top: 0.65em;
+    color: var(--wine);
+    font-size: 0.9em;
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+}
 .contents-leader { flex: 1; border-bottom: 1px dotted var(--line); transform: translateY(-0.3em); }
 .contents-page { min-width: 1.5em; color: var(--muted); text-align: right; }
 

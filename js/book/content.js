@@ -106,6 +106,7 @@
                         </a>
                     </li>`).join('')}
                 </ol>
+                <a class="contents-cv-link" href="cv.html" data-plain-cv>View plain CV</a>
                 ${art.tailpiece()}
             </nav>`;
     }

@@ -8,12 +8,49 @@
 
     const Portfolio = window.Portfolio;
     const root = document.getElementById('book-view');
+    const bookExit = Portfolio.bookExit = new AbortController();
+
+    Portfolio.openPlainCV = async scroll => {
+        if (Portfolio.leavingForCV) return;
+        Portfolio.leavingForCV = true;
+        const cv = new URL('cv.html', document.baseURI);
+        const html = Portfolio.htmlBook;
+        if (!location.hash && html?.layout) {
+            const current = html.visiblePages(html.spread).map(index => html.pages[index]);
+            const front = current.find(page => page?.kind === 'contents' || page?.kind === 'title');
+            if (front) history.replaceState(history.state, '', `#${front.kind}`);
+        }
+        try { sessionStorage.setItem('grimoire-cv-return', location.pathname + location.search + location.hash); } catch { /* storage unavailable */ }
+
+        try {
+            if (scroll && !Portfolio.util.calmEffects()) await Portfolio.motion.unfurlToCV(scroll);
+        } finally {
+            Portfolio.htmlBook?.cancelFlights();
+            Portfolio.walkers.track(new Set());
+            const waitingCanvas = Portfolio.util.takeGlCanvas();
+            waitingCanvas?.keptContext?.getExtension('WEBGL_lose_context')?.loseContext();
+            bookExit.abort();
+            location.assign(cv.href);
+        }
+    };
+
+    document.addEventListener('click', event => {
+        if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        if (!event.target.closest?.('a[data-plain-cv]')) return;
+        event.preventDefault();
+        Portfolio.openPlainCV();
+    });
+    // Back can restore the old document from memory after its graphics context was released.
+    window.addEventListener('pageshow', event => {
+        if (event.persisted && bookExit.signal.aborted) location.reload();
+    });
 
     function showLoadError() {
         root.innerHTML = `
             <div class="load-error">
                 <p>The grimoire could not be opened.</p>
                 <button type="button" class="seal-button">Try again</button>
+                <a href="cv.html" data-plain-cv>View plain CV</a>
             </div>`;
         root.querySelector('button').addEventListener('click', () => location.reload());
         document.body.classList.add('is-ready');
@@ -44,9 +81,11 @@
     async function start() {
         Portfolio.createEmbers(document.getElementById('ember-field'));
         const profile = await Portfolio.data.loadProfile();
+        if (bookExit.signal.aborted) return null;
         // (Kept on the namespace so the WebGL scene can follow and set the open page.)
         Portfolio.htmlBook = new Portfolio.Book(root, { profile });
         await Portfolio.htmlBook.start();
+        if (bookExit.signal.aborted) return null;
         showGpuNote();
         return Portfolio.htmlBook;
     }

@@ -7,7 +7,7 @@
 import { startScene } from './scene.js';
 
 const Portfolio = window.Portfolio;
-if (!Portfolio.util.renderQuality().lite) {
+if (!Portfolio.bookExit.signal.aborted && !Portfolio.util.renderQuality().lite) {
     const root = document.documentElement;
     root.classList.add('gl-scene');
     // (The canvas whose context passed the quality check, if there is one: no second context.)
@@ -15,13 +15,14 @@ if (!Portfolio.util.renderQuality().lite) {
     canvas.className = 'gl-canvas';
     canvas.setAttribute('aria-hidden', 'true');
     document.body.prepend(canvas);
-    startScene({ canvas })
-        .then(scene => { Portfolio.scene = scene; })
+    Portfolio.sceneReady = startScene({ canvas })
+        .then(scene => (Portfolio.scene = scene))
         .catch(async error => {
             console.error('The WebGL scene could not start; showing the book on its own.', error);
             canvas.remove();
             root.classList.remove('gl-scene', 'gl-active');
             const html = await Portfolio.bookReady;
             html?.rebuild();
+            return null;
         });
 }

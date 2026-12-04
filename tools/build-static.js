@@ -1,4 +1,4 @@
-// Writes the plain-text CV into index.html, from data/ (the same content the book shows).
+// Writes the plain CV into index.html and cv.html from data/.
 //
 //   node tools/build-static.js
 //
@@ -41,8 +41,8 @@ const entries = list => list.map(item => `<li>
     <ul>${item.details.map(d => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}
 </li>`).join('\n');
 
-const html = `<article id="static-cv" class="static-cv">
-    <p class="static-cv-note">This is the plain version of the portfolio. The book needs JavaScript to open its pages.</p>
+const cv = note => `<article id="static-cv" class="static-cv">${note ? `
+    <p class="static-cv-note">This is the plain version of the portfolio. The book needs JavaScript to open its pages.</p>` : ''}
     <header>
         <h1>${esc(profile.name)}</h1>
         <p class="static-cv-role">${esc(profile.role)} · ${esc(profile.tagline)}</p>
@@ -93,6 +93,44 @@ const a = page.indexOf(start);
 const b = page.indexOf(end);
 if (a < 0 || b < a) throw new Error('index.html has no static-cv markers');
 const eol = page.includes('\r\n') ? '\r\n' : '\n';
-const out = page.slice(0, a + start.length) + eol + indent(html, 4).replace(/\n/g, eol) + eol + '    ' + page.slice(b);
+const out = page.slice(0, a + start.length) + eol + indent(cv(true), 4).replace(/\n/g, eol) + eol + '    ' + page.slice(b);
 fs.writeFileSync(file, out);
-console.log('static CV written to index.html');
+
+const css = name => {
+    const href = page.match(new RegExp(`href="(${name}\\?v=[^"]+)"`));
+    if (!href) throw new Error(`index.html has no versioned stylesheet for ${name}`);
+    return href[1];
+};
+fs.writeFileSync(path.join(root, 'cv.html'), `<!DOCTYPE html>
+<!-- Generated from data/ by tools/build-static.js. -->
+<html lang="en" class="cv-page">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>${esc(profile.name)} · CV</title>
+    <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="${css('assets/fonts/fonts.css')}">
+    <link rel="stylesheet" href="${css('css/base.css')}">
+</head>
+<body>
+    <nav class="cv-navigation" aria-label="Portfolio">
+        <a id="return-to-grimoire" href="./">Return to the Grimoire</a>
+    </nav>
+${indent(cv(false), 4)}
+    <script>
+        try {
+            const saved = sessionStorage.getItem('grimoire-cv-return');
+            if (saved) {
+                const home = new URL('./', location.href);
+                const returnTo = new URL(saved, home);
+                const paths = [home.pathname, home.pathname + 'index.html', home.pathname + 'prototype/', home.pathname + 'prototype/index.html'];
+                if (returnTo.origin === home.origin && paths.includes(returnTo.pathname)) {
+                    document.getElementById('return-to-grimoire').href = returnTo.href;
+                }
+            }
+        } catch { /* The link already points to the cover. */ }
+    </script>
+</body>
+</html>
+`);
+console.log('Static CV written to index.html and cv.html');

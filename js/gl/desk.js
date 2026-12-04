@@ -63,7 +63,7 @@ export function createDesk(assets) {
 
     const blotter = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({
         map: blotterTexture(canvasTexture),
-        normalMap: materials.leather.normalMap,
+        normalMap: assets.leatherNormal,
         normalScale: new THREE.Vector2(0.8, 0.8),
         roughness: 0.82,
         // (The desk's flat layers are told apart by depth offsets: the wood, its
@@ -746,6 +746,7 @@ export function createDesk(assets) {
         { object: quill, act: castQuill },
         { object: candle, act: toggleCandle },
         { object: hourglass, act: turnHourglass },
+        { object: scroll, act: () => api.onScroll?.(scroll) },
         ...tomes.map(object => ({
             object,
             act: () => { pulledTome = pulledTome === object ? null : object; }
@@ -799,7 +800,7 @@ export function createDesk(assets) {
                 smokeStart = -10;
             }
         },
-        onCast: null, onRolled: null
+        onCast: null, onRolled: null, onScroll: null
     };
     return api;
 }

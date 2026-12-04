@@ -107,6 +107,49 @@ html:not(.js) .ember-field { display: none; }
 .static-cv-tech { font-size: 0.88em; color: #6a5434; }
 .static-cv-links { font-size: 0.88em; overflow-wrap: anywhere; }
 
+:root { --cv-surface: #fffaf1; }
+
+@media screen {
+    .cv-page body { background: var(--cv-surface); }
+    .cv-page .static-cv {
+        margin: 0 auto;
+        padding-top: 12px;
+        background: none;
+        box-shadow: none;
+    }
+    .cv-navigation {
+        max-width: 780px;
+        margin: 20px auto 0;
+        padding-inline: clamp(20px, 6vw, 56px);
+        font-size: 0.95rem;
+    }
+    .cv-navigation a { color: #6e1a14; }
+}
+
+/* The scroll expands in place. A separate surface fades over the parchment before navigation. */
+.cv-transition {
+    position: fixed;
+    z-index: 4000;
+    inset: 0;
+    overflow: hidden;
+}
+
+.cv-transition-paper,
+.cv-transition-color { position: absolute; inset: 0; }
+
+.cv-transition-paper {
+    transform-origin: top left;
+    background:
+        linear-gradient(0deg, #a8753c 0, #e5c38e 14px, transparent 23px),
+        radial-gradient(ellipse at 48% 36%, #f7e5bd 0%, #e2bb81 70%, #ac793f 100%);
+    box-shadow: 0 14px 35px #26120777;
+}
+
+.cv-transition-color {
+    opacity: 0;
+    background: var(--cv-surface);
+}
+
 /* ---------- Print: a clean CV, not the book ---------- */
 
 @media print {
@@ -191,6 +234,15 @@ html:not(.js) .ember-field { display: none; }
 
 body.is-ready .loader { opacity: 0; visibility: hidden; transition: opacity 0.6s ease, visibility 0s 0.6s; }
 body.is-ready .loader-flame { animation-play-state: paused; }
+html.gl-scene .loader { visibility: hidden; }
+
+.loader-cv-link {
+    margin-top: 12px;
+    color: #e8c894;
+    font-size: 0.98rem;
+    text-underline-offset: 0.22em;
+    pointer-events: auto;
+}
 
 .loader-flame {
     width: 14px;
