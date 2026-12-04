@@ -29,11 +29,13 @@ export async function startScene({ canvas }) {
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(FOG);
     scene.fog = new THREE.Fog(FOG, 1, 2);
-    scene.add(new THREE.HemisphereLight(0xb8bcd0, 0x2a1c10, 1.25));
-    const moon = new THREE.DirectionalLight(0xa9bcff, 0.4);
-    moon.position.set(900, 1100, 700);
-    scene.add(moon);
-    const library = createLibrary(assets);
+    // The room's light from outside (the sky, the moon or the sun through the window) follows
+    // the visitor's local time; the library sets it (createLibrary, `daylight`).
+    const ambient = new THREE.HemisphereLight(0xb8bcd0, 0x2a1c10, 1.25);
+    const skyLight = new THREE.DirectionalLight(0xa9bcff, 0.4);
+    skyLight.position.set(900, 1100, 700);
+    scene.add(ambient, skyLight);
+    const library = createLibrary(assets, { ambient, skyLight, scene });
     const desk = createDesk(assets);
     scene.add(library.group, desk.group, desk.light);
 
@@ -47,7 +49,6 @@ export async function startScene({ canvas }) {
     let introPlayed = false;
     let active = false;     // the scene is drawing (two-page layout, not the HTML view)
     let htmlView = false;   // the HTML book shown on its own (dev)
-    let parallax = true;
     let lastShift = null;
 
     // ---------- the 3D book follows the HTML book (rebuilt when it re-paginates) ----------
@@ -70,6 +71,7 @@ export async function startScene({ canvas }) {
         const { width: vw, height: vh, distance } = view.size;
         scene.fog.near = distance + 500;
         scene.fog.far = distance + 3200;
+        library.setView(distance, view.renderer.getPixelRatio());
         if (!book || html.layout.mode !== 'spread') return;
         const rect = html.bookEl.getBoundingClientRect();
         const open = Math.min(1, -html.angles[0] / 180);
@@ -162,12 +164,6 @@ export async function startScene({ canvas }) {
         }
     };
 
-    const mouse = { x: 0, y: 0, sx: 0, sy: 0 };
-    window.addEventListener('pointermove', event => {
-        mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
-        mouse.y = (event.clientY / window.innerHeight) * 2 - 1;
-    }, { passive: true });
-
     // ---------- the frame ----------
 
     let rebuilding = false;
@@ -207,9 +203,6 @@ export async function startScene({ canvas }) {
         }
         desk.update(t, html.spread / Math.max(1, html.maxProgress));
         library.update(t);
-        mouse.sx += ((parallax ? mouse.x : 0) - mouse.sx) * 0.06;
-        mouse.sy += ((parallax ? mouse.y : 0) - mouse.sy) * 0.06;
-        library.group.position.set(-mouse.sx * 60, mouse.sy * 36, 0);
         view.render(scene);
     }
 
@@ -247,7 +240,6 @@ export async function startScene({ canvas }) {
             if (!on) layout();
             return htmlView;
         },
-        parallax(on = !parallax) { parallax = on; return parallax; },
         settle,
         stats: ({ reset = false } = {}) => ({ ...view.timings({ reset }), spread: html.spread, turning: html.flights.size, active, captures: book.captures() }),
         info: view.info,
@@ -265,7 +257,6 @@ export async function startScene({ canvas }) {
         },
         get spread() { return html.spread; },
         get htmlViewOn() { return htmlView; },
-        get parallaxOn() { return parallax; },
         // Where the library window is on screen (CSS px), or null if it's out of view.
         windowPoint() {
             if (!active) return null;

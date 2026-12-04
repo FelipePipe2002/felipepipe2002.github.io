@@ -3,7 +3,7 @@
 //
 // The HTML book handles reading as on the site (arrows, wheel, drag, corners, links, tabs…).
 // Extra keys: R riffle 10 pages · C close/open the book · D the HTML book on its own (WebGL
-// paused) · P parallax on/off · H hide the panel.
+// paused) · H hide the panel.
 
 import { startScene } from '../js/gl/scene.js';
 import { startBridge } from './bridge-client.js';
@@ -37,7 +37,7 @@ if (quality.lite) {
 
     window.addEventListener('keydown', event => {
         const k = event.key.toLowerCase();
-        const actions = { r: () => gl.riffle(10), c: () => gl.cover(), d: () => gl.htmlView(), p: () => gl.parallax(), h: () => { hud.hidden = !hud.hidden; } };
+        const actions = { r: () => gl.riffle(10), c: () => gl.cover(), d: () => gl.htmlView(), h: () => { hud.hidden = !hud.hidden; } };
         if (!actions[k] || event.target.closest?.('input, textarea')) return;
         actions[k]();
         event.preventDefault();
@@ -49,7 +49,7 @@ if (quality.lite) {
         const gpu = typeof s.gpuMsPerFrame === 'object' ? `p50 ${s.gpuMsPerFrame.p50} / p95 ${s.gpuMsPerFrame.p95} ms` : 'n/a';
         hud.innerHTML = `<b>WebGL prototype</b>  ${s.fps} fps · frame p50 ${s.frameMs.p50} ms · p95 ${s.frameMs.p95} ms · slow (>144 Hz) ${s.slowFor144Hz}/${s.frames} · cpu per frame p50 ${s.cpuMsPerFrame.p50} / p95 ${s.cpuMsPerFrame.p95} ms
 gpu per frame ${gpu} · spread ${s.spread} · pages captured ${s.captures.count} (avg ${s.captures.avgMs} ms, ${s.captures.queued} queued) · ${s.drawCalls} draw calls · pixel ratio ${s.pixelRatio}
-R riffle 10 · C close/open · D HTML view${gl.htmlViewOn ? ' (on: WebGL paused)' : ''} · P parallax${gl.parallaxOn ? '' : ' (off)'} · H hide · everything else reads like the site`;
+R riffle 10 · C close/open · D HTML view${gl.htmlViewOn ? ' (on: WebGL paused)' : ''} · H hide · everything else reads like the site`;
     }, 400);
 
     // ---------- dev bridge commands ----------
@@ -79,7 +79,6 @@ R riffle 10 · C close/open · D HTML view${gl.htmlViewOn ? ' (on: WebGL paused)
         },
         set: (options = {}) => {
             if (options.hud !== undefined) hud.hidden = !options.hud;
-            if (options.parallax !== undefined) gl.parallax(!!options.parallax);
             if (options.html !== undefined) gl.htmlView(!!options.html);
             return gl.set(options);
         },

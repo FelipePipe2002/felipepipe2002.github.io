@@ -12,7 +12,7 @@ The book moves into a **WebGL scene** (three.js, free CC0 textures): a student r
 
 - The book stays upright and straight-on on a reading stand (easy to read). The open spread stays **real HTML** on top of the 3D pages (crisp text, links, keyboard, screen readers, URLs). While pages turn, WebGL draws them as curled sheets.
 - Real materials lit by a flickering desk candle: worn leather, brass with rust and patina, gilded edges, aged paper. Surface-relief maps make the light catch the wear.
-- The background is flat or parallax layers (not a full 3D room), drawn once per frame. The target is **144 Hz on desktop**; phones get a lighter version.
+- The background is a shallow room behind the desk (not a full 3D room), with no parallax, drawn once per frame. The target is **144 Hz on desktop**; phones get a lighter version.
 - `book.js` keeps the reading logic (spread, stacked turns, scroll, keys, drag, routing, thumb index). Only the drawing moves to WebGL.
 
 ## Done so far (see git history)
@@ -35,10 +35,7 @@ Ideas, not built yet (built so far, in git history: the d20 thrown by "Depulso",
 - [ ] **Long idle:** after a few minutes untouched, the candle burns a little lower and the walkers multiply.
 
 ## W4 — The library
-
-- [ ] Tall shelves of book spines fading into darkness (blurred, varied colours).
-- [ ] Tall arched window: night sky, stars, moon; a cool moonbeam with dust floating in it.
-- [ ] Floating candles high up, flickering.
+Done: stone bays with pilasters and an oak wainscot, a carved bookcase of old books, a pointed leaded-glass window, a sky and room light that follow the visitor's local time (night, dawn, day, dusk), floating candles, no parallax.
 - [ ] Rare, subtle life: an owl on the window ledge that blinks or turns its head, a page stirring somewhere, a distant ghost drifting past the shelves.
 
 ## W6 — Phones and fallbacks
