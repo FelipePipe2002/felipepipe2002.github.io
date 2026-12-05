@@ -7,6 +7,7 @@
   "location": "Tandil, Buenos Aires, Argentina",
   "summary": "Software developer from Argentina, with the coursework and thesis of a Systems Engineering degree completed. C++ is my strongest language, from a game development internship and my own Vulkan engine, and I also build backend and full-stack software with Java, Spring Boot, Angular and PostgreSQL. I enjoy solving complex problems and understanding how systems work beneath the surface.",
   "currentFocus": "Growing as a backend and C++ developer: reliable services, performance and software architecture.",
+  "featuredProjects": ["medical-appointments", "the-first-fortress"],
   "interests": [
     "Backend systems",
     "Game development and graphics programming",
@@ -80,6 +81,7 @@
       ]
     },
     {
+      "id": "how-i-work",
       "title": "How I work",
       "items": [
         "I like to understand the problem before jumping into the implementation.",
@@ -88,6 +90,7 @@
       ]
     },
     {
+      "id": "work-preferences",
       "title": "Work preference",
       "items": [
         "I'm looking for backend, software engineering and C++ development roles.",
@@ -97,16 +100,21 @@
   ],
   "experience": [
     {
+      "id": "globant-gaming-internship",
       "title": "Gaming Intern",
       "organization": "Globant",
       "period": "June 2025 - August 2025",
+      "projectIds": ["minesweeper-battleship"],
+      "skillTags": ["C++"],
       "details": [
         "Technical training in professional C++ development",
         "A terminal game mixing Minesweeper and Battleship, built with templates, smart pointers and multithreading"
       ]
     },
     {
+      "id": "programming-iii-teaching-assistant",
       "title": "Teaching Assistant, Programming III",
+      "mapLabel": "Teaching assistant",
       "organization": "Universidad Nacional del Centro de la Provincia de Buenos Aires",
       "period": "May 2024 - July 2024",
       "details": [
@@ -118,12 +126,15 @@
   ],
   "education": [
     {
+      "id": "systems-engineering",
       "title": "Systems Engineering",
       "organization": "Universidad Nacional del Centro de la Provincia de Buenos Aires",
       "period": "Coursework and thesis completed"
     },
     {
+      "id": "economics-and-management-diploma",
       "title": "High School Diploma in Economics and Management",
+      "mapLabel": "High school diploma",
       "organization": "Colegio San Jose, Tandil",
       "period": "Graduated: 2019"
     }

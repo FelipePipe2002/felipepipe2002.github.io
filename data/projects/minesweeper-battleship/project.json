@@ -3,5 +3,13 @@
   "name": "Minesweeper × Battleship",
   "description": "Terminal C++ game that mixes Minesweeper and Battleship, built during a game development internship with templates, smart pointers and multithreading",
   "emblem": "anchor",
-  "context": "Globant gaming internship · 2025"
+  "context": "Globant gaming internship · 2025",
+  "codexMedia": {
+    "classification": "Terminal C++ game",
+    "image": "naval-concept.webp",
+    "caption": "Concept illustration · Naval tactics",
+    "core": [
+      "C++"
+    ]
+  }
 }

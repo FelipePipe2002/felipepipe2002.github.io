@@ -1,4 +1,4 @@
-// Writes the plain CV into index.html and cv.html from data/.
+// Generates the Grimoire fallback in index.html and the Codex in cv.html from data/.
 //
 //   node tools/build-static.js
 //
@@ -10,22 +10,35 @@
 
 const fs = require('fs');
 const path = require('path');
+const { createHash } = require('node:crypto');
+const { escapeHtml: esc } = require('../js/core/util');
+const { readTechnologyLabels } = require('./codex-technologies');
+const renderCodex = require('./render-codex');
 
 const root = path.join(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const json = file => JSON.parse(read(file));
-const esc = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const indent = (html, n) => html.split('\n').map(line => (line ? ' '.repeat(n) + line : line)).join('\n');
+const versioned = name => `${name}?v=${createHash('sha256').update(fs.readFileSync(path.join(root, name))).digest('hex').slice(0, 12)}`;
 
 const profile = json('data/profile.json');
-const projects = json('data/projects/index.json').map(id => {
-    const project = json(`data/projects/${id}/project.json`);
-    // The README's "## Technologies" section: its inline-code items.
+const folders = json('data/projects/index.json');
+if (new Set(folders).size !== folders.length) throw new Error('Project folder listed more than once');
+const projects = folders.map(folder => {
+    const project = json(`data/projects/${folder}/project.json`);
+    if (!project?.id || !project.name || !project.description) {
+        throw new Error(`project.json in "${folder}" needs id, name and description`);
+    }
     let readme = '';
-    try { readme = read(`data/projects/${id}/README.md`); } catch { /* none */ }
-    const section = readme.split(/^##\s+/m).find(part => /^Technologies\b/i.test(part)) || '';
-    const technologies = [...section.matchAll(/`([^`]+)`/g)].map(m => m[1]);
-    return { ...project, technologies };
+    try { readme = read(`data/projects/${folder}/README.md`); } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+    }
+    const image = project.codexMedia?.image;
+    if (image && !/^[a-z0-9]+(?:-[a-z0-9]+)*\.webp$/.test(image)) throw new Error(`Invalid Codex media name for "${folder}"`);
+    return {
+        ...project, readme, technologies: readTechnologyLabels(readme), basePath: `data/projects/${encodeURIComponent(folder)}/`,
+        artwork: image ? versioned(`assets/codex/${image}`) : ''
+    };
 });
 
 const contact = profile.contact || {};
@@ -41,8 +54,8 @@ const entries = list => list.map(item => `<li>
     <ul>${item.details.map(d => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}
 </li>`).join('\n');
 
-const cv = note => `<article id="static-cv" class="static-cv">${note ? `
-    <p class="static-cv-note">This is the plain version of the portfolio. The book needs JavaScript to open its pages.</p>` : ''}
+const staticCV = `<article id="static-cv" class="static-cv">
+    <p class="static-cv-note">This is the plain version of the portfolio. The book needs JavaScript to open its pages.</p>
     <header>
         <h1>${esc(profile.name)}</h1>
         <p class="static-cv-role">${esc(profile.role)} · ${esc(profile.tagline)}</p>
@@ -93,44 +106,23 @@ const a = page.indexOf(start);
 const b = page.indexOf(end);
 if (a < 0 || b < a) throw new Error('index.html has no static-cv markers');
 const eol = page.includes('\r\n') ? '\r\n' : '\n';
-const out = page.slice(0, a + start.length) + eol + indent(cv(true), 4).replace(/\n/g, eol) + eol + '    ' + page.slice(b);
-fs.writeFileSync(file, out);
+const out = page.slice(0, a + start.length) + eol + indent(staticCV, 4).replace(/\n/g, eol) + eol + '    ' + page.slice(b);
 
 const css = name => {
     const href = page.match(new RegExp(`href="(${name}\\?v=[^"]+)"`));
     if (!href) throw new Error(`index.html has no versioned stylesheet for ${name}`);
     return href[1];
 };
-fs.writeFileSync(path.join(root, 'cv.html'), `<!DOCTYPE html>
-<!-- Generated from data/ by tools/build-static.js. -->
-<html lang="en" class="cv-page">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>${esc(profile.name)} · CV</title>
-    <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="${css('assets/fonts/fonts.css')}">
-    <link rel="stylesheet" href="${css('css/base.css')}">
-</head>
-<body>
-    <nav class="cv-navigation" aria-label="Portfolio">
-        <a id="return-to-grimoire" href="./">Return to the Grimoire</a>
-    </nav>
-${indent(cv(false), 4)}
-    <script>
-        try {
-            const saved = sessionStorage.getItem('grimoire-cv-return');
-            if (saved) {
-                const home = new URL('./', location.href);
-                const returnTo = new URL(saved, home);
-                const paths = [home.pathname, home.pathname + 'index.html', home.pathname + 'prototype/', home.pathname + 'prototype/index.html'];
-                if (returnTo.origin === home.origin && paths.includes(returnTo.pathname)) {
-                    document.getElementById('return-to-grimoire').href = returnTo.href;
-                }
-            }
-        } catch { /* The link already points to the cover. */ }
-    </script>
-</body>
-</html>
-`);
-console.log('Static CV written to index.html and cv.html');
+const codex = renderCodex(profile, projects, {
+    esc, indent, fonts: css('assets/fonts/fonts.css'),
+    style: versioned('css/codex.css'), script: versioned('js/codex/main.js'),
+    viewStyle: versioned('css/codex-views.css'),
+    nexusStyle: versioned('css/codex-nexus.css'), nexusScript: versioned('js/codex/nexus.js'),
+    journeyScript: versioned('js/codex/journey.js'),
+    spellbookScript: versioned('js/codex/skills.js'), projectScript: versioned('js/codex/projects.js'),
+    paletteScript: versioned('js/codex/palette.js')
+});
+
+if (out !== page) fs.writeFileSync(file, out);
+fs.writeFileSync(path.join(root, 'cv.html'), codex);
+console.log('Generated the Grimoire fallback and the Adventurer’s Codex');

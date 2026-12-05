@@ -3,5 +3,29 @@
   "name": "Compiler Design",
   "description": "Implementation of the first compiler phases: lexical analysis, syntax analysis, and communication between both components using BYACC",
   "repoUrl": "https://github.com/FelipePipe2002/Compilador",
-  "emblem": "tablet"
+  "emblem": "tablet",
+  "codexMedia": {
+    "classification": "Compiler front end",
+    "caption": "Concept illustration · Lexing and parsing",
+    "flow": [
+      [
+        "Input",
+        "Source program"
+      ],
+      [
+        "Tokenization",
+        "Lexical analyzer"
+      ],
+      [
+        "Parsing",
+        "BYACC syntax analyzer"
+      ]
+    ],
+    "core": [
+      "Java",
+      "BYACC"
+    ],
+    "image": "compiler-concept.webp",
+    "technicalCaption": "Compiler front end"
+  }
 }

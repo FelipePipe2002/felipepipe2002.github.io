@@ -2,5 +2,34 @@
   "id": "pac-man-console",
   "name": "Pac-Man Console Game",
   "description": "C++20 console Pac-Man game with real-time movement, JSON-driven maps, terminal rendering, scoring, portals, fruit bonuses, and strategy-pattern ghost AI",
-  "emblem": "lantern"
+  "emblem": "lantern",
+  "codexMedia": {
+    "classification": "Console C++ game",
+    "caption": "Concept illustration · Terminal game logic",
+    "modules": [
+      [
+        "Level data",
+        "JSON maps"
+      ],
+      [
+        "Gameplay",
+        "Board and GameLogic"
+      ],
+      [
+        "AI behavior",
+        "MovementStrategy"
+      ],
+      [
+        "Presentation",
+        "Terminal renderer"
+      ]
+    ],
+    "core": [
+      "C++20",
+      "Windows Console API",
+      "JSON"
+    ],
+    "image": "console-concept.webp",
+    "technicalCaption": "Console game architecture"
+  }
 }

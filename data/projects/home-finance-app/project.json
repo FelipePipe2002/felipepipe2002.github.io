@@ -2,5 +2,15 @@
   "id": "home-finance-app",
   "name": "Home Finance App",
   "description": "Offline-first React Native application for tracking income, expenses, installments, budgets, exchange rates, and savings goals",
-  "emblem": "purse"
+  "emblem": "purse",
+  "codexMedia": {
+    "classification": "Offline-first mobile app",
+    "image": "home-finance-app-icon.webp",
+    "caption": "Application icon",
+    "icon": true,
+    "core": [
+      "React Native",
+      "TypeScript"
+    ]
+  }
 }

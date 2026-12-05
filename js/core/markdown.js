@@ -7,7 +7,8 @@
 (function () {
     'use strict';
 
-    const { escapeHtml, safeUrl, linkAttributes } = window.Portfolio.util;
+    const commonJs = typeof module === 'object' && module.exports;
+    const { escapeHtml, safeUrl, linkAttributes } = commonJs ? require('./util') : window.Portfolio.util;
 
     const HEADING = /^(#{1,6})\s+(.*?)\s*#*$/;
     const BULLET = /^\s*[-*+]\s+(.*)$/;
@@ -45,7 +46,9 @@
         return out.replace(/\u0000(\d+)\u0000/g, (_, index) => stash[Number(index)]);
     }
 
-    function parse(markdown, { basePath = '' } = {}) {
+    const bookHeading = (level, content) => level === 1 ? `<h2 class="project-name">${content}</h2>` : `<h3>${content}</h3>`;
+
+    function parse(markdown, { basePath = '', renderHeading = bookHeading } = {}) {
         if (!markdown) return '';
 
         const lines = String(markdown).replace(/\r\n?/g, '\n').split('\n');
@@ -91,7 +94,7 @@
                 flushParagraph();
                 flushList();
                 const content = inline(heading[2], basePath);
-                html.push(heading[1].length === 1 ? `<h2 class="project-name">${content}</h2>` : `<h3>${content}</h3>`);
+                html.push(renderHeading(heading[1].length, content));
                 continue;
             }
 
@@ -121,5 +124,6 @@
         return html.join('\n');
     }
 
-    window.Portfolio.markdown = { parse };
+    if (commonJs) module.exports = { parse };
+    else window.Portfolio.markdown = { parse };
 })();

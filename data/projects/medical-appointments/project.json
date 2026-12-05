@@ -4,5 +4,30 @@
   "description": "Web application for managing medical appointments, patients, healthcare records, reports, and role-based access for UNICEN's Health Department",
   "liveUrl": "https://atenciones.bienestar.unicen.edu.ar",
   "emblem": "staff",
-  "context": "Graduation project · UNCPBA"
+  "context": "Graduation project · UNCPBA",
+  "codexMedia": {
+    "classification": "Healthcare web application",
+    "caption": "Concept illustration · Clinical administration",
+    "flow": [
+      [
+        "Presentation",
+        "Angular"
+      ],
+      [
+        "Business logic",
+        "Spring Boot REST API"
+      ],
+      [
+        "Persistence",
+        "PostgreSQL"
+      ]
+    ],
+    "core": [
+      "Angular",
+      "Spring Boot",
+      "PostgreSQL"
+    ],
+    "image": "medical-concept.webp",
+    "technicalCaption": "Three-tier architecture"
+  }
 }

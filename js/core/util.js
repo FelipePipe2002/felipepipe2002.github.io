@@ -2,8 +2,6 @@
 (function () {
     'use strict';
 
-    const Portfolio = (window.Portfolio = window.Portfolio || {});
-
     const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
     function escapeHtml(value) {
@@ -14,7 +12,7 @@
     // Relative paths are resolved against `basePath` (e.g. a project folder).
     function safeUrl(url, basePath = '') {
         const value = String(url ?? '').trim();
-        if (!value) return '';
+        if (!value || /[\x00-\x1f\x7f]/.test(value)) return '';
         if (/^(https?:|mailto:)/i.test(value)) return value;
         if (/^[a-z][a-z0-9+.-]*:/i.test(value)) return ''; // javascript:, data:, etc.
         if (value.startsWith('#') || value.startsWith('/') || !basePath) return value;
@@ -33,6 +31,12 @@
         return String(url ?? '').replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
     }
 
+    if (typeof module === 'object' && module.exports) {
+        module.exports = { escapeHtml, safeUrl, linkAttributes };
+        return;
+    }
+
+    const Portfolio = (window.Portfolio = window.Portfolio || {});
     const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     function prefersReducedMotion() {

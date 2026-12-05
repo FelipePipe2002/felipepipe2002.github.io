@@ -50,7 +50,7 @@
             <div class="load-error">
                 <p>The grimoire could not be opened.</p>
                 <button type="button" class="seal-button">Try again</button>
-                <a href="cv.html" data-plain-cv>View plain CV</a>
+                <a href="cv.html" data-plain-cv>Open the Codex</a>
             </div>`;
         root.querySelector('button').addEventListener('click', () => location.reload());
         document.body.classList.add('is-ready');

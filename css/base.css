@@ -109,23 +109,6 @@ html:not(.js) .ember-field { display: none; }
 
 :root { --cv-surface: #fffaf1; }
 
-@media screen {
-    .cv-page body { background: var(--cv-surface); }
-    .cv-page .static-cv {
-        margin: 0 auto;
-        padding-top: 12px;
-        background: none;
-        box-shadow: none;
-    }
-    .cv-navigation {
-        max-width: 780px;
-        margin: 20px auto 0;
-        padding-inline: clamp(20px, 6vw, 56px);
-        font-size: 0.95rem;
-    }
-    .cv-navigation a { color: #6e1a14; }
-}
-
 /* The scroll expands in place. A separate surface fades over the parchment before navigation. */
 .cv-transition {
     position: fixed;
