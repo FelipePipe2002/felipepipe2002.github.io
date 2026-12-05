@@ -447,7 +447,7 @@ function showLoader() {
         <p class="gl-loader-title">Lighting the candles…</p>
         <progress class="gl-loader-progress" max="5" value="0" aria-label="Library setup"></progress>
         <p class="gl-loader-phase" role="status" aria-atomic="true">Typesetting the grimoire…</p>
-        <a class="loader-cv-link" href="cv.html" data-plain-cv>Skip to plain CV</a>`;
+        <a class="loader-cv-link" href="cv.html" data-plain-cv>Skip to the Codex</a>`;
     const progress = el.querySelector('progress');
     const status = el.querySelector('.gl-loader-phase');
     let completed = 0;

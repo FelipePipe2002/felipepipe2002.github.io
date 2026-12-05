@@ -3,5 +3,28 @@
   "name": "The First Fortress",
   "description": "3D isometric city-builder and tower-defense game in C++20 on a custom Vulkan renderer, with an HTML/CSS-style UI, event-driven audio, and an in-game command terminal",
   "emblem": "fortress",
-  "context": "Personal project · in development"
+  "context": "Personal project · in development",
+  "codexMedia": {
+    "classification": "Isometric C++ game",
+    "image": "fortress-concept.webp",
+    "caption": "Concept illustration · Isometric setting",
+    "terminal": {
+      "caption": "Excerpt from the prototype’s --headless run",
+      "lines": [
+        "select 3 3",
+        "Selected (3.00,3.00)",
+        "addtower frost",
+        "Tower added at (3.00,3.00)",
+        "spawnenemy",
+        "Enemy spawned",
+        "Enemy spawned",
+        "OK"
+      ]
+    },
+    "core": [
+      "C++20",
+      "Vulkan 1.3",
+      "RmlUi"
+    ]
+  }
 }

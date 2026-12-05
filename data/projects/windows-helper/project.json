@@ -2,5 +2,30 @@
   "id": "windows-helper",
   "name": "Windows Helper AI Overlay",
   "description": "Desktop AI assistant with a global Windows overlay, streaming chat, voice transcription, cross-chat memory, file analysis, and advanced conversation search",
-  "emblem": "orb"
+  "emblem": "orb",
+  "codexMedia": {
+    "classification": "Windows desktop assistant",
+    "caption": "Concept illustration · Voice and local memory",
+    "flow": [
+      [
+        "Interface",
+        "Web Components"
+      ],
+      [
+        "Desktop bridge",
+        "PyWebView"
+      ],
+      [
+        "Services",
+        "Python"
+      ]
+    ],
+    "core": [
+      "Python",
+      "PyWebView",
+      "JavaScript"
+    ],
+    "image": "overlay-concept.webp",
+    "technicalCaption": "Desktop integration"
+  }
 }
